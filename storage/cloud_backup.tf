@@ -52,9 +52,9 @@ resource "truenas_cloudsync_task" "cloud_backup" {
     folder = "/backups/truenas/borgwarehouse"
   })
 
+  # Preserve the adopted, active daily offsite backup task.
   direction     = "PUSH"
   transfer_mode = "SYNC"
-  # Preserve the adopted, active daily offsite backup task.
   enabled       = true
 
   schedule = {
