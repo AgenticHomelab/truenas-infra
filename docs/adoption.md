@@ -58,3 +58,7 @@ Use the provider key selected for the root. Hermes fleet monitoring uses
 its separate credential only for the documented read operations. See the
 [Garage guide](garage-backup.md) for the retained Cloud Sync and recovery
 boundaries.
+
+The additional encrypted Google Drive Cloud Sync design and activation gates
+are described in the [Google Drive guide](google-drive-backup.md). It does not
+replace existing backup destinations.
