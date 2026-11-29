@@ -59,6 +59,7 @@ run "offsite_task_reuses_credential_and_disabled" {
   assert {
     condition = alltrue([
       truenas_cloudsync_task.garage_offsite.enabled == false,
+      truenas_cloudsync_task.cloud_backup.enabled,
       truenas_cloudsync_task.garage_offsite.direction == "PUSH",
       truenas_cloudsync_task.garage_offsite.transfer_mode == "SYNC",
       truenas_cloudsync_task.garage_offsite.snapshot == true,
@@ -117,9 +118,9 @@ run "explicit_transfer_activation" {
     condition = (
       truenas_cloudsync_task.garage_offsite.enabled &&
       truenas_periodic_snapshot_task.selected["garage_backup"].enabled &&
-      !truenas_cloudsync_task.cloud_backup.enabled
+      truenas_cloudsync_task.cloud_backup.enabled
     )
-    error_message = "The separately approved transfer activation input must enable only the Garage task."
+    error_message = "The separately approved transfer activation input must enable Garage without disabling the existing BorgWarehouse task."
   }
 }
 
@@ -199,7 +200,7 @@ run "preserve_complete_existing_maps_and_policy" {
       truenas_periodic_snapshot_task.selected["garage_backup"].schedule.minute == "35",
       truenas_periodic_snapshot_task.selected["garage_backup"].schedule.hour == "*",
       truenas_cloudsync_task.cloud_backup.transfer_mode == "SYNC",
-      !truenas_cloudsync_task.cloud_backup.enabled,
+      truenas_cloudsync_task.cloud_backup.enabled,
       truenas_cloudsync_task.cloud_backup.direction == "PUSH",
       truenas_cloudsync_task.cloud_backup.snapshot,
       truenas_cloudsync_task.cloud_backup.encryption,
