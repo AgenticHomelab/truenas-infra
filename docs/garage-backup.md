@@ -23,8 +23,9 @@ be enabled without the snapshot-policy switch.
 ## Crypt and offsite transfer
 
 The Garage Cloud Sync task reuses the existing WebDAV credential by reference
-but is separate from the BorgWarehouse task, which is declared disabled in
-`storage/cloud_backup.tf`. The dedicated rclone
+but is separate from the enabled BorgWarehouse task in
+`storage/cloud_backup.tf`. Garage activation must preserve the existing
+BorgWarehouse backup. The dedicated rclone
 crypt password and salt are ephemeral, sensitive execution inputs; keep
 them out of Git, OpenTofu state and application data exports. Retain them in
 separate protected recovery custody that survives complete NAS loss.

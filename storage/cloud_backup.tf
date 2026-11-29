@@ -54,7 +54,8 @@ resource "truenas_cloudsync_task" "cloud_backup" {
 
   direction     = "PUSH"
   transfer_mode = "SYNC"
-  enabled       = false
+  # Preserve the adopted, active daily offsite backup task.
+  enabled       = true
 
   schedule = {
     minute = "0"
