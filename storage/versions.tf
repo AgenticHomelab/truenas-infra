@@ -37,6 +37,11 @@ variable "truenas_api_key_file" {
   description = "Path to the protected API key for the execution identity."
   type        = string
   nullable    = false
+
+  validation {
+    condition     = startswith(var.truenas_api_key_file, "/")
+    error_message = "Provide an absolute path to the protected TrueNAS API key."
+  }
 }
 
 provider "truenas" {

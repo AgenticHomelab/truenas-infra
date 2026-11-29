@@ -9,7 +9,7 @@ variables {
   truenas_api_endpoint         = "wss://nas.example.invalid/api/current"
   cloud_backup_webdav_url      = "https://backup.example.invalid/remote.php/dav/files/test/"
   cloud_backup_webdav_user     = "fixture-user"
-  borgwarehouse_source_path   = "/mnt/fixture/csi-source"
+  borgwarehouse_source_path    = "/mnt/fixture/csi-source"
   cloud_backup_webdav_password = format("%s-%s", "offline", "test-only")
   garage_crypt_password        = join("-", ["offline", "only", "do", "not", "use", "crypt", "password"])
   garage_crypt_salt            = join("-", ["offline", "only", "do", "not", "use", "crypt", "salt"])
