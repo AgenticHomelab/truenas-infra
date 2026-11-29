@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           for root in acme identities storage; do
-            tofu -chdir="$root" fmt -diff -check
+            tofu -chdir="$root" fmt -diff -check -recursive
             tofu -chdir="$root" init -backend=false -input=false -lockfile=readonly
             tofu -chdir="$root" validate
             test ! -f "$root/terraform.tfstate"
