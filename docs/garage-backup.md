@@ -7,10 +7,10 @@ evidence of a successful production restoration.
 
 ## Ownership and safeguards
 
-The native TrueNAS application owns the Garage configuration, SQLite
-metadata, bucket identity, data layout and mutable application state.
-OpenTofu declares only a bounded native snapshot policy and an optional
-encrypted Cloud Sync task. Do not import the application's mutable dataset
+The native TrueNAS application owns the Garage configuration, engine-specific
+metadata database, bucket identity, data layout and mutable application state.
+OpenTofu declares only a bounded native snapshot policy and optional
+encrypted Cloud Sync tasks. Do not import the application's mutable dataset
 or manage its lifecycle as a replaceable OpenTofu resource.
 
 The additive `garage_backup` snapshot policy defaults to disabled and
@@ -25,17 +25,40 @@ be enabled without the snapshot-policy switch.
 The Garage Cloud Sync task reuses the existing WebDAV credential by reference
 but is separate from the enabled BorgWarehouse task in
 `storage/cloud_backup.tf`. Garage activation must preserve the existing
-BorgWarehouse backup. The dedicated rclone
-crypt password and salt are ephemeral, sensitive execution inputs; keep
-them out of Git, OpenTofu state and application data exports. Retain them in
-separate protected recovery custody that survives complete NAS loss.
+BorgWarehouse backup. The approved Garage rclone crypt password and salt are
+ephemeral, sensitive runtime inputs and never enter Git or state. The optional
+Immich-media and Longhorn-backup tasks reuse this same pair; enabling them
+expands its decryption scope rather than creating a second key pair. Keep the
+pair in independent recovery custody that survives complete NAS loss, and
+verify that the custodian can retrieve it without TrueNAS.
 
 The transfer is an encrypted PUSH with SYNC semantics. A completed SYNC
 removes destination files absent from the source. It is **not atomic**:
-an interrupted transfer can leave a mixed snapshot of SQLite metadata,
-WAL/SHM files and data blocks, and can overwrite the previous offsite
-recovery point. Content encryption does not make the copy transactionally
-consistent; file paths may remain visible when filename encryption is off.
+interruption can leave a mixed view of engine-specific metadata DB/journal
+files and data blocks, and can overwrite the previous offsite recovery point.
+Content encryption does not make the copy transactionally consistent; file
+paths may remain visible when filename encryption is off.
+
+## Optional user-data copies (proposal)
+
+`storage/user_data_offsite.tf` defines separately controlled Immich-media and
+Longhorn-backup copies to dedicated existing Nextcloud folders. The task
+resources use `count = 0` while their input flags are false, so the default
+plan creates no new Cloud Sync task records. Source paths come only from the
+private storage inputs; BorgWarehouse remains unchanged.
+
+If separately approved, the two tasks reuse this same ephemeral Garage
+crypt pair rather than creating another key. This reduces key-management
+burden but expands that pair's decryption scope to the additional datasets.
+They use the same PUSH/SYNC mechanics and therefore inherit the deletion and
+partial-update caveats above. The draft schedule staggers Garage at 05:00,
+Immich at 06:00 and Longhorn at 07:00 Helsinki, after the observed daily
+backup window and without starting the two new copies alongside Garage. These
+are candidates, not an approved production schedule. Before activation, confirm
+current destination headroom, key custody and acceptance of the initial
+full-copy load. After a successful copy, use selective isolated recovery
+verification as available; exhaustive restore testing and immutable storage
+are not activation prerequisites.
 
 ## Approval and verification gates
 

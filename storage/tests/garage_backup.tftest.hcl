@@ -10,6 +10,8 @@ variables {
   cloud_backup_webdav_url      = "https://backup.example.invalid/remote.php/dav/files/test/"
   cloud_backup_webdav_user     = "fixture-user"
   borgwarehouse_source_path    = "/mnt/fixture/csi-source"
+  immich_media_source_path     = "/mnt/fixture/immich-media"
+  longhorn_backup_source_path  = "/mnt/fixture/longhorn-backup"
   cloud_backup_webdav_password = format("%s-%s", "offline", "test-only")
   garage_crypt_password        = join("-", ["offline", "only", "do", "not", "use", "crypt", "password"])
   garage_crypt_salt            = join("-", ["offline", "only", "do", "not", "use", "crypt", "salt"])
@@ -68,8 +70,8 @@ run "offsite_task_reuses_credential_and_disabled" {
       truenas_cloudsync_task.garage_offsite.credentials == truenas_cloudsync_credentials.cloud_backup.id,
       jsondecode(truenas_cloudsync_task.garage_offsite.attributes).folder == "/backups/truenas/garage",
       truenas_cloudsync_task.garage_offsite.encryption_wo_version == 1,
-      truenas_cloudsync_task.garage_offsite.schedule.minute == "20",
-      truenas_cloudsync_task.garage_offsite.schedule.hour == "03",
+      truenas_cloudsync_task.garage_offsite.schedule.minute == "0",
+      truenas_cloudsync_task.garage_offsite.schedule.hour == "05",
       truenas_cloudsync_task.garage_offsite.schedule.dom == "*",
       truenas_cloudsync_task.garage_offsite.schedule.month == "*",
       truenas_cloudsync_task.garage_offsite.schedule.dow == "*",
@@ -217,5 +219,84 @@ run "preserve_complete_existing_maps_and_policy" {
       truenas_cloudsync_task.garage_offsite.post_script == "",
     ])
     error_message = "The Garage addition must preserve existing maps, backup task, complete source coverage and the reviewed snapshot policy."
+  }
+}
+
+run "user_data_offsite_tasks_are_inert_by_default" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      length(truenas_cloudsync_task.immich_media_offsite) == 0,
+      length(truenas_cloudsync_task.longhorn_backup_offsite) == 0,
+      truenas_cloudsync_task.cloud_backup.enabled,
+      truenas_cloudsync_task.garage_offsite.enabled == false,
+    ])
+    error_message = "With both opt-in flags false, no new TrueNAS Cloud Sync resources may appear; existing BorgWarehouse state must remain intact."
+  }
+}
+
+run "user_data_offsite_tasks_use_scoped_sources_and_crypt" {
+  command = plan
+  variables {
+    immich_media_offsite_enabled    = true
+    longhorn_backup_offsite_enabled = true
+  }
+
+  assert {
+    condition = alltrue([
+      length(truenas_cloudsync_task.immich_media_offsite) == 1,
+      length(truenas_cloudsync_task.longhorn_backup_offsite) == 1,
+      truenas_cloudsync_task.immich_media_offsite[0].enabled,
+      truenas_cloudsync_task.longhorn_backup_offsite[0].enabled,
+      truenas_cloudsync_task.immich_media_offsite[0].path == var.immich_media_source_path,
+      truenas_cloudsync_task.longhorn_backup_offsite[0].path == var.longhorn_backup_source_path,
+      truenas_cloudsync_task.immich_media_offsite[0].credentials == truenas_cloudsync_credentials.cloud_backup.id,
+      truenas_cloudsync_task.longhorn_backup_offsite[0].credentials == truenas_cloudsync_credentials.cloud_backup.id,
+      jsondecode(truenas_cloudsync_task.immich_media_offsite[0].attributes).folder == "/backups/truenas/immich-media",
+      jsondecode(truenas_cloudsync_task.longhorn_backup_offsite[0].attributes).folder == "/backups/truenas/longhorn",
+      truenas_cloudsync_task.immich_media_offsite[0].encryption,
+      truenas_cloudsync_task.longhorn_backup_offsite[0].encryption,
+      !truenas_cloudsync_task.immich_media_offsite[0].filename_encryption,
+      !truenas_cloudsync_task.longhorn_backup_offsite[0].filename_encryption,
+      truenas_cloudsync_task.immich_media_offsite[0].encryption_wo_version == 1,
+      truenas_cloudsync_task.longhorn_backup_offsite[0].encryption_wo_version == 1,
+      truenas_cloudsync_task.immich_media_offsite[0].schedule.hour == "06",
+      truenas_cloudsync_task.longhorn_backup_offsite[0].schedule.hour == "07",
+      truenas_cloudsync_task.immich_media_offsite[0].schedule.minute == "0",
+      truenas_cloudsync_task.longhorn_backup_offsite[0].schedule.minute == "0",
+    ])
+    error_message = "The opt-in tasks must use narrow sources, separate folders, and encrypted PUSH/SYNC while keeping the source path values private."
+  }
+}
+
+run "immich_can_be_enabled_without_enabling_longhorn" {
+  command = plan
+  variables {
+    immich_media_offsite_enabled    = true
+    longhorn_backup_offsite_enabled = false
+  }
+
+  assert {
+    condition = (
+      length(truenas_cloudsync_task.immich_media_offsite) == 1 &&
+      length(truenas_cloudsync_task.longhorn_backup_offsite) == 0
+    )
+    error_message = "The first full source copy must be stageable independently to bound network usage."
+  }
+}
+
+run "user_data_tasks_use_existing_garage_crypt_inputs" {
+  command = plan
+  variables { immich_media_offsite_enabled = true }
+
+  assert {
+    condition = alltrue([
+      truenas_cloudsync_task.immich_media_offsite[0].encryption,
+      truenas_cloudsync_task.immich_media_offsite[0].encryption_wo_version == 1,
+      truenas_cloudsync_task.garage_offsite.encryption,
+      truenas_cloudsync_task.garage_offsite.encryption_wo_version == 1,
+    ])
+    error_message = "The data task must be enableable using the existing Garage crypt inputs without a second crypt pair."
   }
 }
