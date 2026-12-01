@@ -36,7 +36,7 @@ locals {
 # Backup WebDAV credential by ID; creates no new credential or identity.
 
 variable "garage_crypt_password" {
-  description = "Dedicated rclone crypt password for the Garage offsite copy. Ephemeral, sensitive, never persisted in state or Git."
+  description = "Approved rclone crypt password shared by the Garage and separately approved Immich/Longhorn offsite copies. Ephemeral, sensitive, never persisted in state or Git."
   type        = string
   sensitive   = true
   ephemeral   = true
@@ -49,7 +49,7 @@ variable "garage_crypt_password" {
 }
 
 variable "garage_crypt_salt" {
-  description = "Dedicated rclone crypt salt for the Garage offsite copy. Ephemeral, sensitive, never persisted in state or Git."
+  description = "Approved rclone crypt salt shared by the Garage and separately approved Immich/Longhorn offsite copies. Ephemeral, sensitive, never persisted in state or Git."
   type        = string
   sensitive   = true
   ephemeral   = true
@@ -94,16 +94,17 @@ resource "truenas_cloudsync_task" "garage_offsite" {
     folder = var.garage_offsite_destination
   })
 
-  # Successful SYNC removes source-absent WAL/SHM and blocks. It is not atomic:
-  # interruption can leave a mixed image and overwrite the previous recovery point.
+  # A successful SYNC removes source-absent metadata DB files and data blocks.
+  # It is not atomic: interruption can leave a mixed image and overwrite the
+  # previous offsite recovery point.
   direction     = "PUSH"
   transfer_mode = "SYNC"
   enabled       = var.garage_offsite_enabled
 
-  # Offset from the existing 02:00 BorgWarehouse task and Garage native snapshot jitter.
+  # Proposed after-window schedule; activate only after approval and timing review.
   schedule = {
-    minute = "20"
-    hour   = "03"
+    minute = "0"
+    hour   = "05"
     dom    = "*"
     month  = "*"
     dow    = "*"
