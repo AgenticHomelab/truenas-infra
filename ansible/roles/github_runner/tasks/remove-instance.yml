@@ -2,7 +2,7 @@
 - name: Validate runner instance name before removal
   ansible.builtin.assert:
     that:
-      - github_runner_instance.name is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$')
+      - github_runner_instance.name is match(github_runner_instance_name_pattern)
 
 - name: Derive runner instance paths for removal
   ansible.builtin.set_fact:

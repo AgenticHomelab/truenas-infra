@@ -2,7 +2,7 @@
 - name: Validate runner instance configuration
   ansible.builtin.assert:
     that:
-      - github_runner_instance.name is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$')
+      - github_runner_instance.name is match(github_runner_instance_name_pattern)
       - github_runner_instance.scope_type in ['organization', 'repository']
       - github_runner_instance.owner is match('^[A-Za-z0-9-]+$')
       - >-
