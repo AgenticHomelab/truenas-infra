@@ -3,11 +3,15 @@
 OpenTofu source for approved, stable infrastructure on a separate physical
 TrueNAS system serving a Kubernetes homelab.
 
-Three independent root modules define their own ownership:
+Four independent root modules define their own ownership:
 - `acme/`: TrueNAS native API certificate and DNS authenticator metadata.
 - `identities/`: selected stable service users, groups and privileges.
 - `storage/`: stable datasets, static NFS exports, selected snapshot policies
   and deliberately adopted Cloud Backup task configuration.
+- `virtualization/`: the disposable GitHub Actions runner VM and its ZVOL.
+
+See [GitHub runner operations](docs/github-runner.md) for provisioning,
+configuration, registration and rebuild procedures.
 
 The TrueNAS CSI driver and native applications retain ownership of mutable
 PVC data and application credentials. Neither this source nor GitHub Actions

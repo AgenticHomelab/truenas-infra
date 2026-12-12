@@ -1,0 +1,168 @@
+---
+- name: Validate runner instance configuration
+  ansible.builtin.assert:
+    that:
+      - github_runner_instance.name is match(github_runner_instance_name_pattern)
+      - github_runner_instance.scope_type in ['organization', 'repository']
+      - github_runner_instance.owner is match('^[A-Za-z0-9-]+$')
+      - >-
+        github_runner_instance.scope_type != 'repository' or
+        (github_runner_instance.repository | default('')) is match('^[A-Za-z0-9_.-]+$')
+      - github_runner_instance.labels is sequence and github_runner_instance.labels is not string
+      - "'homelab-ci' in github_runner_instance.labels"
+      - github_runner_instance.registration_token_env is match('^[A-Z][A-Z0-9_]*$')
+    fail_msg: Runner instances need a valid scope, unique path-safe name, homelab-ci label and token environment variable name.
+
+- name: Derive the GitHub registration URL
+  ansible.builtin.set_fact:
+    github_runner_scope_url: "https://github.com/{{ github_runner_instance.owner }}"
+    github_runner_install_dir: "{{ github_runner_install_root }}/{{ github_runner_instance.name }}"
+    github_runner_instance_work_dir: "{{ github_runner_work_root }}/{{ github_runner_instance.name }}"
+
+- name: Add the repository name to repository-level runner URLs
+  ansible.builtin.set_fact:
+    github_runner_scope_url: "{{ github_runner_scope_url }}/{{ github_runner_instance.repository }}"
+  when: github_runner_instance.scope_type == 'repository'
+
+- name: Create runner installation directory
+  ansible.builtin.file:
+    path: "{{ github_runner_install_dir }}"
+    state: directory
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: "0750"
+
+- name: Create runner working directory
+  ansible.builtin.file:
+    path: "{{ github_runner_instance_work_dir }}"
+    state: directory
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: "0750"
+
+- name: Inspect the installed runner version marker
+  ansible.builtin.stat:
+    path: "{{ github_runner_install_dir }}/.actions-runner-version"
+  register: github_runner_version_marker_stat
+
+- name: Read the installed runner version marker
+  ansible.builtin.slurp:
+    src: "{{ github_runner_install_dir }}/.actions-runner-version"
+  register: github_runner_version_marker_content
+  when: github_runner_version_marker_stat.stat.exists
+
+- name: Inspect runner registration and service markers
+  ansible.builtin.stat:
+    path: "{{ github_runner_install_dir }}/{{ item }}"
+  loop:
+    - .runner
+    - .service
+  register: github_runner_install_markers
+
+- name: Set runner installation state facts
+  ansible.builtin.set_fact:
+    github_runner_registered: "{{ github_runner_install_markers.results[0].stat.exists }}"
+    github_runner_service_installed: "{{ github_runner_install_markers.results[1].stat.exists }}"
+    github_runner_package_changed: >-
+      {{ not github_runner_version_marker_stat.stat.exists or
+         (github_runner_version_marker_content.content | default('') | b64decode | trim) != github_runner_version }}
+
+- name: Read the installed systemd service name
+  ansible.builtin.slurp:
+    src: "{{ github_runner_install_dir }}/.service"
+  register: github_runner_service_marker
+  when: github_runner_service_installed | bool
+
+- name: Stop the runner before replacing its version
+  ansible.builtin.systemd_service:
+    name: "{{ github_runner_service_marker.content | b64decode | trim }}"
+    state: stopped
+  when:
+    - github_runner_package_changed | bool
+    - github_runner_service_installed | bool
+
+- name: Extract the checksum-verified runner package
+  ansible.builtin.unarchive:
+    src: "{{ github_runner_cache_dir }}/actions-runner-linux-x64-{{ github_runner_version }}.tar.gz"
+    dest: "{{ github_runner_install_dir }}"
+    remote_src: true
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+  when: github_runner_package_changed | bool
+
+- name: Install official GitHub Actions Runner dependencies
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - "{{ github_runner_install_dir }}/bin/installdependencies.sh"
+  changed_when: false
+  when: github_runner_package_changed | bool
+
+- name: Record the installed runner package version
+  ansible.builtin.copy:
+    content: "{{ github_runner_version }}\n"
+    dest: "{{ github_runner_install_dir }}/.actions-runner-version"
+    owner: "{{ github_runner_user }}"
+    group: "{{ github_runner_user }}"
+    mode: "0640"
+  when: github_runner_package_changed | bool
+
+- name: Require a short-lived registration token for a new runner
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.env', github_runner_instance.registration_token_env) | length > 0
+    fail_msg: "Set the short-lived token in {{ github_runner_instance.registration_token_env }} in the Ansible controller environment."
+  when: not (github_runner_registered | bool)
+  no_log: true
+
+- name: Register the runner with GitHub
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - ./config.sh
+      - --unattended
+      - --url
+      - "{{ github_runner_scope_url }}"
+      - --token
+      - "{{ lookup('ansible.builtin.env', github_runner_instance.registration_token_env) }}"
+      - --name
+      - "{{ github_runner_instance.name }}"
+      - --labels
+      - "{{ github_runner_instance.labels | join(',') }}"
+      - --work
+      - "{{ github_runner_instance_work_dir }}"
+  args:
+    chdir: "{{ github_runner_install_dir }}"
+  become_user: "{{ github_runner_user }}"
+  become: true
+  changed_when: true
+  no_log: true
+  when: not (github_runner_registered | bool)
+
+- name: Inspect the GitHub runner service marker
+  ansible.builtin.stat:
+    path: "{{ github_runner_install_dir }}/.service"
+  register: github_runner_service_stat
+
+- name: Install the official runner systemd service
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - ./svc.sh
+      - install
+      - "{{ github_runner_user }}"
+  args:
+    chdir: "{{ github_runner_install_dir }}"
+  when: not github_runner_service_stat.stat.exists
+  changed_when: true
+
+- name: Read the installed systemd service name
+  ansible.builtin.slurp:
+    src: "{{ github_runner_install_dir }}/.service"
+  register: github_runner_service_marker
+
+- name: Enable and run the GitHub runner service
+  ansible.builtin.systemd_service:
+    name: "{{ github_runner_service_marker.content | b64decode | trim }}"
+    enabled: true
+    state: "{{ 'restarted' if (github_runner_package_changed | bool) else 'started' }}"

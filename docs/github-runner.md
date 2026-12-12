@@ -1,0 +1,172 @@
+# GitHub Actions runner VM
+
+The `virtualization/` OpenTofu root owns the disposable `github-runner-01` VM,
+its disk and network device. The Ansible role in `ansible/` installs Docker and
+the official GitHub Actions Runner, and registers one or more service-backed
+runner instances. Runner installation and work directories are separate for
+each instance. Guest addresses, SSH settings, TrueNAS API inputs, backend
+configuration and personal-repository URLs belong in protected operator
+inputs, not this repository.
+
+The proposed allocation is 4 vCPU, 8192 MiB RAM and a 100 GiB logical ZVOL.
+The ZVOL is sparse, so physical use grows with guest writes. Confirm available
+host CPU/RAM, free pool space, the exact `scratch/vm` dataset and a supported
+network bridge from live TrueNAS state before planning or applying. The verified
+VM disk path is `scratch/vm/github-runner-01`, under the `scratch/vm` dataset
+mounted at `/mnt/scratch/vm`. Adjust the resource inputs if the capacity check
+requires it. This root has a separate S3 backend key and native state lock; do
+not reuse another TrueNAS root's state.
+
+## Provision and install Ubuntu
+
+1. Prepare the virtualization root's independent backend file from
+   `virtualization/backend.hcl.example` and the complete protected
+   `homelab-secrets/config/truenas/virtualization.tfvars` variable file. Set
+   `vm_storage_dataset = "scratch/vm"` and
+   `vm_network_bridge` to the verified existing bridge. Keep the provider API
+   key in its existing protected file path.
+2. The Ubuntu Server 26.04.1 LTS amd64 installer is
+   `ubuntu-26.04.1-live-server-amd64.iso`. Its SHA-256 is
+   `cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927`, as
+   listed in Ubuntu's [official SHA256SUMS](https://releases.ubuntu.com/26.04/SHA256SUMS).
+   Download the ISO and checksum file from
+   [Ubuntu releases](https://releases.ubuntu.com/26.04/), then verify the
+   filename's entry before upload:
+
+   ```sh
+   grep 'ubuntu-26.04.1-live-server-amd64.iso$' SHA256SUMS | sha256sum --check
+   ```
+
+   The TrueNAS Web UI supports upload under **Virtual Machines → Installation
+   Media → Upload New Image File**; save it in `/mnt/scratch/vm/`. See the
+   [TrueNAS VM installation-media guide](https://www.truenas.com/docs/scale/25.10/scaleuireference/virtualmachinesscreens/).
+   Set `ubuntu_installer_iso_path` to
+   `/mnt/scratch/vm/ubuntu-26.04.1-live-server-amd64.iso`. The file must be
+   uploaded before applying a plan that attaches it. Keep the VM's first apply
+   stopped (`vm_running = false`) so its disk and devices can be attached
+   before the VM starts.
+3. Initialize and review the plan with the original protected backend and
+   provider inputs. Save plans outside Git and keep them protected:
+
+   ```sh
+   tofu -chdir=virtualization init \
+     -backend-config=/approved/private/virtualization.backend.hcl
+   tofu -chdir=virtualization plan \
+     -var-file=/approved/private/virtualization.tfvars \
+     -out=/approved/private/github-runner.tfplan
+   ```
+
+   Apply only the reviewed plan after the required infrastructure approval:
+
+   ```sh
+   tofu -chdir=virtualization apply /approved/private/github-runner.tfplan
+   ```
+
+4. Start the stopped VM in TrueNAS, open its console, and install Ubuntu Server
+   26.04. Use the existing LAN's DHCP, create the operator's administrative
+   account, install OpenSSH Server, and add the operator's public SSH key.
+   Record the assigned guest address in the private Ansible inventory and
+   verify the guest's SSH host-key fingerprint from the console before adding
+   it to the controller's `known_hosts`. Shut down the guest after installation.
+5. Set `ubuntu_installer_iso_path = null` and apply the reviewed change to
+   detach the installer. Then set `vm_running = true` and apply the reviewed
+   change to start the guest under OpenTofu control. `autostart = true` keeps
+   the VM configured to start at TrueNAS boot.
+
+## Configure and register runners
+
+The private `github-runner-inventory.yml` must define the `github_runner`
+group and set `ansible_host`, `ansible_user`, and the protected SSH private-key
+path. Check SSH host-key verification before running Ansible. From the
+repository's `ansible/` directory:
+
+```sh
+ansible-playbook -i /approved/private/config/truenas/github-runner-inventory.yml \
+  github-runner.yml --syntax-check
+```
+
+Runner registrations default to the organization entry in
+`ansible/group_vars/all.yml`. Put the full desired instance list in the
+protected `github-runner-instances.yml` and pass it with `--extra-vars
+@/approved/private/config/truenas/github-runner-instances.yml`. Each instance
+declares a unique `name`, `scope_type` (`organization` or `repository`),
+`owner`, optional `repository`, `labels`, and the name of its token environment
+variable. Every instance must include the `homelab-ci` label.
+
+Create a short-lived registration token in the corresponding GitHub
+organization or repository Settings → Actions → Runners page. The token
+expires after one hour. Enter it into the Ansible controller's environment
+without putting it in a shell command, inventory, variable file or log, then
+run the playbook:
+
+```sh
+read -rsp 'Organization runner registration token: ' GITHUB_RUNNER_AGENTICHOMELAB_TOKEN
+export GITHUB_RUNNER_AGENTICHOMELAB_TOKEN
+printf '\n'
+ansible-playbook -i /approved/private/config/truenas/github-runner-inventory.yml \
+  --extra-vars @/approved/private/config/truenas/github-runner-instances.yml \
+  --ask-become-pass github-runner.yml
+unset GITHUB_RUNNER_AGENTICHOMELAB_TOKEN
+```
+
+The playbook consumes the token only during the registration command and
+suppresses that task's output. No PAT or long-lived GitHub credential is used.
+Run the Ansible play again without a registration token to confirm
+idempotence. Ansible prompts for the Ubuntu administrator's sudo password;
+do not store it in the inventory or variable file.
+
+An organization runner can serve the repositories permitted by the
+organization's existing runner settings. Personal-account repositories need
+separate repository-level instances. Add one list item per repository using
+`scope_type: repository`, the repository owner and name, a unique runner name,
+and a dedicated short-lived token environment variable. The organization
+runner item must remain in the full desired list when overriding that list.
+Jobs can select any configured runner with the standard self-hosted labels and
+`homelab-ci`; this repository's manual smoke workflow demonstrates the label
+selector without changing application workflows.
+
+To remove an instance, first set its `state` to `absent` and add a
+`removal_token_env` field. Generate a short-lived removal token in the same
+GitHub scope, confirm the runner is idle, pass the token through that
+controller environment variable, and run Ansible. The playbook stops and
+uninstalls its service, deregisters the runner, and removes its install and
+work directories. Remove the `absent` entry after the run. To change an
+existing runner's registration scope or name, remove it first and then add the
+new instance.
+
+## Updates, troubleshooting and rebuilds
+
+The runner version and official release SHA-256 are pinned in
+`ansible/group_vars/all.yml`. GitHub may also update a running runner to a
+required compatible release. For a reproducible update, schedule maintenance
+while the runner is idle, verify the new x64 version and checksum in the official
+[actions/runner release](https://github.com/actions/runner/releases), update
+both variables together, review the diff, and run the Ansible playbook. It
+downloads the package with checksum verification, replaces it in place, and
+restarts each service while preserving its registration and distinct work
+directory.
+
+Useful checks on the VM:
+
+```sh
+sudo systemctl status docker
+sudo docker run --rm hello-world
+sudo systemctl list-units 'actions.runner.*.service'
+sudo journalctl -u 'actions.runner.*.service' --since today
+```
+
+Runner diagnostic logs are under each installation directory's `_diag/`.
+Check GitHub's runner status and the guest's outbound DNS/HTTPS connectivity
+when a runner is offline. The VM requires outbound GitHub access; Ansible uses
+the existing network and SSH route.
+
+The VM, Docker images, caches and runner work directories are disposable and
+have no dedicated backup or snapshot automation. For a rebuild, deregister
+instances with short-lived removal tokens, destroy the reviewed OpenTofu
+resources, recreate the VM from this root, repeat the Ubuntu install, and run
+the same Ansible playbook. Do not retain or restore the old VM disk as part of
+the normal rebuild.
+
+After registration, run the `Self-hosted runner smoke test` workflow manually
+from this repository's Actions tab. It verifies Linux x86-64 and executes
+Docker's `hello-world` container on the runner.

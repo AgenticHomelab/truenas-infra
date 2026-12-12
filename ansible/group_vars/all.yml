@@ -1,0 +1,18 @@
+---
+# Keep this version and checksum aligned with one official actions/runner release.
+github_runner_version: "2.338.2"
+github_runner_archive_sha256: "baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40" # pragma: allowlist secret
+
+github_runner_user: github-runner
+github_runner_install_root: /opt/github-actions-runners
+github_runner_work_root: /var/lib/github-runner/work
+github_runner_cache_dir: /var/cache/github-actions-runner
+
+github_runner_instances:
+  - name: agentichomelab-org
+    state: present
+    scope_type: organization
+    owner: AgenticHomelab
+    labels:
+      - homelab-ci
+    registration_token_env: GITHUB_RUNNER_AGENTICHOMELAB_TOKEN

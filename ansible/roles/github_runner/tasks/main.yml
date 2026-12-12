@@ -1,0 +1,126 @@
+---
+- name: Require Ubuntu Server 26.04 x86-64
+  ansible.builtin.assert:
+    that:
+      - ansible_distribution == "Ubuntu"
+      - ansible_distribution_version is version("26.04", ">=")
+      - ansible_distribution_version is version("27.04", "<")
+      - ansible_architecture == "x86_64"
+    fail_msg: This role supports Ubuntu Server 26.04 on x86-64 only.
+
+- name: Validate runner instance names are unique
+  ansible.builtin.assert:
+    that:
+      - (github_runner_instances | map(attribute='name') | list | unique | length) == (github_runner_instances | length)
+    fail_msg: Each runner instance must have a unique name and its own directories.
+
+- name: Validate runner instance states
+  ansible.builtin.assert:
+    that:
+      - (item.state | default('present')) in ['present', 'absent']
+    fail_msg: Runner instance state must be present or absent.
+  loop: "{{ github_runner_instances }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Install base packages
+  ansible.builtin.apt:
+    name: "{{ github_runner_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create APT keyring directory
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download Docker's official APT signing key
+  ansible.builtin.get_url:
+    url: https://download.docker.com/linux/ubuntu/gpg
+    dest: /etc/apt/keyrings/docker.asc
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Configure Docker's official APT repository
+  ansible.builtin.deb822_repository:
+    name: docker
+    types:
+      - deb
+    uris: https://download.docker.com/linux/ubuntu
+    suites: "{{ ansible_distribution_release }}"
+    components:
+      - stable
+    architectures:
+      - "{{ github_runner_docker_repo_arch }}"
+    signed_by: /etc/apt/keyrings/docker.asc
+    state: present
+  notify: Refresh APT package index
+
+- name: Refresh APT metadata after adding Docker's source
+  ansible.builtin.meta: flush_handlers
+
+- name: Install Docker Engine and build plugins
+  ansible.builtin.apt:
+    name:
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-ce
+      - docker-ce-cli
+      - docker-compose-plugin
+    state: present
+
+- name: Enable and start Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started
+
+- name: Create the runner service account with Docker access
+  ansible.builtin.user:
+    name: "{{ github_runner_user }}"
+    home: /var/lib/github-runner
+    create_home: true
+    shell: /bin/bash
+    system: true
+    password_lock: true
+    groups:
+      - docker
+    append: true
+
+- name: Create shared runner package cache
+  ansible.builtin.file:
+    path: "{{ github_runner_cache_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the official GitHub Actions Runner package
+  ansible.builtin.get_url:
+    url: "https://github.com/actions/runner/releases/download/v{{ github_runner_version }}/actions-runner-linux-x64-{{ github_runner_version }}.tar.gz"
+    dest: "{{ github_runner_cache_dir }}/actions-runner-linux-x64-{{ github_runner_version }}.tar.gz"
+    checksum: "sha256:{{ github_runner_archive_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Configure each runner instance
+  ansible.builtin.include_tasks: configure-instance.yml
+  loop: "{{ github_runner_instances }}"
+  loop_control:
+    loop_var: github_runner_instance
+    label: "{{ github_runner_instance.name }}"
+  when: (github_runner_instance.state | default('present')) == 'present'
+
+- name: Remove selected runner instances
+  ansible.builtin.include_tasks: remove-instance.yml
+  loop: "{{ github_runner_instances }}"
+  loop_control:
+    loop_var: github_runner_instance
+    label: "{{ github_runner_instance.name }}"
+  when: (github_runner_instance.state | default('present')) == 'absent'

@@ -1,0 +1,11 @@
+---
+github_runner_docker_repo_arch: amd64
+github_runner_instance_name_pattern: '^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$'
+github_runner_packages:
+  - ca-certificates
+  - curl
+  - git
+  - jq
+  - python3-debian
+  - tar
+  - unzip
