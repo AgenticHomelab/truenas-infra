@@ -46,6 +46,20 @@ resource "truenas_vm_device" "runner_network" {
   order = 1002
 }
 
+resource "truenas_vm_device" "runner_display" {
+  vm = truenas_vm.runner.id
+
+  attributes = jsonencode({
+    dtype      = "DISPLAY"
+    type       = "VNC"
+    resolution = "1024x768"
+    bind       = "127.0.0.1"
+    web        = true
+  })
+
+  order = 1003
+}
+
 resource "truenas_vm_device" "ubuntu_installer" {
   count = var.ubuntu_installer_iso_path == null ? 0 : 1
 
