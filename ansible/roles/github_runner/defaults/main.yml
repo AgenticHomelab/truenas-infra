@@ -1,0 +1,10 @@
+---
+github_runner_docker_repo_arch: amd64
+github_runner_packages:
+  - ca-certificates
+  - curl
+  - git
+  - jq
+  - python3-debian
+  - tar
+  - unzip

@@ -1,0 +1,7 @@
+---
+- name: Configure the GitHub Actions runner VM
+  hosts: github_runner
+  become: true
+  gather_facts: true
+  roles:
+    - github_runner

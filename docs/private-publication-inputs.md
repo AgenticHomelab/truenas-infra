@@ -2,15 +2,28 @@
 
 The TrueNAS resource implementation remains in this repository. Approved
 production-specific endpoint and Cloud Backup values are held in the private
-`AgenticHomelab/homelab-secrets` repository:
+`AgenticHomelab/homelab-secrets` repository. Existing root inputs include:
 
 - `config/truenas/storage.tfvars`: `truenas_api_endpoint`,
   `cloud_backup_webdav_url`, `cloud_backup_webdav_user`,
   `borgwarehouse_source_path`.
 - `config/truenas/identities.tfvars`: `truenas_api_endpoint`.
 
+The new virtualization root's inputs belong in
+`config/truenas/virtualization.tfvars`: `truenas_api_endpoint`,
+`truenas_api_key_file`, `vm_storage_dataset`, `vm_network_bridge`,
+`ubuntu_installer_iso_path`, and any reviewed resource-size overrides. Add this
+private map after its noncredential values are verified against the live
+TrueNAS host.
+
+The runner VM's host inventory and repository-level registrations belong in
+`config/truenas/github-runner-inventory.yml` and
+`config/truenas/github-runner-instances.yml`. These files contain private
+network/repository metadata and environment-variable names only; registration
+token values remain transient controller environment values.
+
 The ACME root already accepts its API hostname and protected provider endpoint
-as runtime inputs. None of the three roots changes its OCI S3 backend,
+as runtime inputs. None of the existing roots changes its OCI S3 backend,
 resource address, provider version, or native lock policy here.
 
 Example for an **explicitly authorized**, protected operator/runner checkout:
@@ -30,8 +43,9 @@ state; sensitivity marking alone does not prevent persistence. The Garage
 crypt password and salt use ephemeral inputs and write-only provider fields
 instead. OCI Vault stays the authority for stable credentials. The private source does not trigger live reconciliation.
 
-The operator workstation uses the public ACME and identities roots, and
-Hermes uses the public storage root. Operator-reported acceptance confirmed
+The operator workstation uses the public ACME and identities roots and is the
+intended execution owner for the new virtualization root. Hermes uses the
+public storage root. Operator-reported acceptance confirmed
 matching original backends and lineages and locked, refreshing no-change
 plans for all three roots. Former private repositories are historical archives. Recover from current
 repository history, original backend selectors and independently protected

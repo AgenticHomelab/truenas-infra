@@ -7,7 +7,7 @@ mkdir -p "$RUNNER_TEMP/public-tools"
 GOBIN="$RUNNER_TEMP/public-tools" go install github.com/zricethezav/gitleaks/v8@v8.24.2
 cd "$RUNNER_TEMP/public-security-tree"
 test ! -e .git
-for root in acme identities storage; do
+for root in acme identities storage virtualization; do
   test ! -e "$root/.terraform"
   test ! -e "$root/terraform.tfstate"
 done

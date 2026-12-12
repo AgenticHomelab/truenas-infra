@@ -1,0 +1,64 @@
+---
+- name: Validate runner instance name before removal
+  ansible.builtin.assert:
+    that:
+      - github_runner_instance.name is match('^[A-Za-z0-9][A-Za-z0-9._-]{0,40}$')
+
+- name: Derive runner instance paths for removal
+  ansible.builtin.set_fact:
+    github_runner_install_dir: "{{ github_runner_install_root }}/{{ github_runner_instance.name }}"
+    github_runner_instance_work_dir: "{{ github_runner_work_root }}/{{ github_runner_instance.name }}"
+
+- name: Inspect runner registration before removal
+  ansible.builtin.stat:
+    path: "{{ github_runner_install_dir }}/.runner"
+  register: github_runner_registration_stat
+
+- name: Inspect the runner service marker before removal
+  ansible.builtin.stat:
+    path: "{{ github_runner_install_dir }}/.service"
+  register: github_runner_service_stat
+
+- name: Require a short-lived removal token for a registered runner
+  ansible.builtin.assert:
+    that:
+      - github_runner_instance.removal_token_env is defined
+      - lookup('ansible.builtin.env', github_runner_instance.removal_token_env | default('')) | length > 0
+    fail_msg: Set a short-lived runner removal token in the configured controller environment variable.
+  when: github_runner_registration_stat.stat.exists
+  no_log: true
+
+- name: Stop and uninstall the official runner service
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - ./svc.sh
+      - uninstall
+  args:
+    chdir: "{{ github_runner_install_dir }}"
+  when: github_runner_service_stat.stat.exists
+  changed_when: true
+
+- name: Remove the runner registration from GitHub
+  ansible.builtin.command:
+    argv:
+      - /bin/bash
+      - ./config.sh
+      - remove
+      - --token
+      - "{{ lookup('ansible.builtin.env', github_runner_instance.removal_token_env) }}"
+  args:
+    chdir: "{{ github_runner_install_dir }}"
+  become_user: "{{ github_runner_user }}"
+  become: true
+  changed_when: true
+  no_log: true
+  when: github_runner_registration_stat.stat.exists
+
+- name: Remove runner installation and work directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ github_runner_install_dir }}"
+    - "{{ github_runner_instance_work_dir }}"
