@@ -28,14 +28,14 @@ variable "truenas_api_key_file" {
 }
 
 variable "vm_name" {
-  description = "TrueNAS VM name."
+  description = "Alphanumeric TrueNAS VM object name. The guest hostname remains github-runner-01."
   type        = string
-  default     = "github-runner-01"
+  default     = "githubrunner01"
   nullable    = false
 
   validation {
-    condition     = var.vm_name == "github-runner-01"
-    error_message = "This root owns only the approved github-runner-01 VM."
+    condition     = var.vm_name == "githubrunner01"
+    error_message = "This root owns only the approved alphanumeric githubrunner01 TrueNAS VM."
   }
 }
 

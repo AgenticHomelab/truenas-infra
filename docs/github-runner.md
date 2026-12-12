@@ -1,7 +1,8 @@
 # GitHub Actions runner VM
 
-The `virtualization/` OpenTofu root owns the disposable `github-runner-01` VM,
-its disk and network device. The Ansible role in `ansible/` installs Docker and
+The `virtualization/` OpenTofu root owns the disposable TrueNAS VM object
+`githubrunner01`, with Ubuntu guest hostname `github-runner-01`, its disk and
+network device. The Ansible role in `ansible/` installs Docker and
 the official GitHub Actions Runner, and registers one or more service-backed
 runner instances. Runner installation and work directories are separate for
 each instance. Guest addresses, SSH settings, TrueNAS API inputs, backend
@@ -11,11 +12,15 @@ inputs, not this repository.
 The proposed allocation is 4 vCPU, 8192 MiB RAM and a 100 GiB logical ZVOL.
 The ZVOL is sparse, so physical use grows with guest writes. Confirm available
 host CPU/RAM, free pool space, the exact `scratch/vm` dataset and a supported
-network bridge from live TrueNAS state before planning or applying. The verified
-VM disk path is `scratch/vm/github-runner-01`, under the `scratch/vm` dataset
-mounted at `/mnt/scratch/vm`. Adjust the resource inputs if the capacity check
-requires it. This root has a separate S3 backend key and native state lock; do
-not reuse another TrueNAS root's state.
+network bridge from live TrueNAS state before planning or applying. TrueNAS
+requires alphanumeric VM object names, as described in the
+[VM settings reference](https://www.truenas.com/docs/scale/25.10/scaleuireference/virtualmachinesscreens/).
+The object is named `githubrunner01`.
+The guest hostname and verified VM disk path remain `github-runner-01` and
+`scratch/vm/github-runner-01`; the dataset is mounted at `/mnt/scratch/vm`.
+Adjust the resource inputs if the capacity check requires it. This root has a
+separate S3 backend key and native state lock; do not reuse another TrueNAS
+root's state.
 
 ## Provision and install Ubuntu
 
@@ -64,7 +69,8 @@ not reuse another TrueNAS root's state.
 
 4. Start the stopped VM in TrueNAS, open its console, and install Ubuntu Server
    26.04. Use the existing LAN's DHCP, create the operator's administrative
-   account, install OpenSSH Server, and add the operator's public SSH key.
+   account, set the hostname to `github-runner-01`, install OpenSSH Server, and
+   add the operator's public SSH key.
    Record the assigned guest address in the private Ansible inventory and
    verify the guest's SSH host-key fingerprint from the console before adding
    it to the controller's `known_hosts`. Shut down the guest after installation.
