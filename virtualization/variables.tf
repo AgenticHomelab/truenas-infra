@@ -40,13 +40,13 @@ variable "vm_name" {
 }
 
 variable "vm_storage_dataset" {
-  description = "Fully qualified TrueNAS dataset name for VM storage, ending in <pool>/scratch/vm."
+  description = "Verified TrueNAS dataset name for VM storage."
   type        = string
   nullable    = false
 
   validation {
-    condition     = can(regex("^[^/]+/scratch/vm$", var.vm_storage_dataset))
-    error_message = "VM storage must use the existing <pool>/scratch/vm dataset."
+    condition     = var.vm_storage_dataset == "scratch/vm"
+    error_message = "VM storage must use the verified scratch/vm dataset."
   }
 }
 

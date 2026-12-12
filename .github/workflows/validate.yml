@@ -54,6 +54,7 @@ jobs:
             test ! -f "$root/terraform.tfstate"
           done
           tofu -chdir=storage test -no-color
+          tofu -chdir=virtualization test -no-color
           python3 -c 'import ast, pathlib; ast.parse(pathlib.Path("storage/tests/garage_copy_generation.py").read_text())'
           test ! -f storage/terraform.tfstate
 

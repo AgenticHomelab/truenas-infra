@@ -11,25 +11,40 @@ inputs, not this repository.
 The proposed allocation is 4 vCPU, 8192 MiB RAM and a 100 GiB logical ZVOL.
 The ZVOL is sparse, so physical use grows with guest writes. Confirm available
 host CPU/RAM, free pool space, the exact `scratch/vm` dataset and a supported
-network bridge from live TrueNAS state before planning or applying. Adjust the
-resource inputs if that check requires it. This root has a separate S3 backend
-key and native state lock; do not reuse another TrueNAS root's state.
+network bridge from live TrueNAS state before planning or applying. The verified
+VM disk path is `scratch/vm/github-runner-01`, under the `scratch/vm` dataset
+mounted at `/mnt/scratch/vm`. Adjust the resource inputs if the capacity check
+requires it. This root has a separate S3 backend key and native state lock; do
+not reuse another TrueNAS root's state.
 
 ## Provision and install Ubuntu
 
 1. Prepare the virtualization root's independent backend file from
    `virtualization/backend.hcl.example` and the complete protected
    `homelab-secrets/config/truenas/virtualization.tfvars` variable file. Set
-   `vm_storage_dataset` to the full
-   `<pool>/scratch/vm` path and `vm_network_bridge` to the verified existing
-   bridge. Keep the provider API key in its existing protected file path.
-2. Download the Ubuntu Server 26.04 x86-64 installer from the
-   [official Ubuntu Server page](https://ubuntu.com/download/server) and verify
-   it against Ubuntu's published SHA-256 sums. Upload the ISO to the existing
-   `scratch/vm` dataset using the TrueNAS UI. Set
-   `ubuntu_installer_iso_path` to its TrueNAS `/mnt/<pool>/scratch/vm/...`
-   path. Keep the VM's first apply stopped (`vm_running = false`) so its disk
-   and devices can be attached before the VM starts.
+   `vm_storage_dataset = "scratch/vm"` and
+   `vm_network_bridge` to the verified existing bridge. Keep the provider API
+   key in its existing protected file path.
+2. The Ubuntu Server 26.04.1 LTS amd64 installer is
+   `ubuntu-26.04.1-live-server-amd64.iso`. Its SHA-256 is
+   `cc8a95cde20f6ced61a322420de00f10cc3c90ced545daa46cb9c1a117f1d927`, as
+   listed in Ubuntu's [official SHA256SUMS](https://releases.ubuntu.com/26.04/SHA256SUMS).
+   Download the ISO and checksum file from
+   [Ubuntu releases](https://releases.ubuntu.com/26.04/), then verify the
+   filename's entry before upload:
+
+   ```sh
+   grep 'ubuntu-26.04.1-live-server-amd64.iso$' SHA256SUMS | sha256sum --check
+   ```
+
+   The TrueNAS Web UI supports upload under **Virtual Machines → Installation
+   Media → Upload New Image File**; save it in `/mnt/scratch/vm/`. See the
+   [TrueNAS VM installation-media guide](https://www.truenas.com/docs/scale/25.10/scaleuireference/virtualmachinesscreens/).
+   Set `ubuntu_installer_iso_path` to
+   `/mnt/scratch/vm/ubuntu-26.04.1-live-server-amd64.iso`. The file must be
+   uploaded before applying a plan that attaches it. Keep the VM's first apply
+   stopped (`vm_running = false`) so its disk and devices can be attached
+   before the VM starts.
 3. Initialize and review the plan with the original protected backend and
    provider inputs. Save plans outside Git and keep them protected:
 
