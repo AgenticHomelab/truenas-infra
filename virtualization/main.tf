@@ -5,7 +5,7 @@ provider "truenas" {
 }
 
 resource "truenas_zvol" "runner" {
-  name          = "${var.vm_storage_dataset}/${var.vm_name}"
+  name          = "${var.vm_storage_dataset}/github-runner-01"
   volsize       = var.vm_disk_gib * 1024 * 1024 * 1024
   sparse        = true
   force_destroy = false

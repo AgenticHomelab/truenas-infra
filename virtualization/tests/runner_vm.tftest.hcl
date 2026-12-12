@@ -18,7 +18,7 @@ run "runner_uses_verified_storage_and_host_resources" {
       truenas_zvol.runner.volsize == 100 * 1024 * 1024 * 1024,
       truenas_zvol.runner.sparse,
       !truenas_zvol.runner.force_destroy,
-      truenas_vm.runner.name == "github-runner-01",
+      truenas_vm.runner.name == "githubrunner01",
       truenas_vm.runner.vcpus == 4,
       truenas_vm.runner.memory == 8192,
       truenas_vm.runner.autostart,
