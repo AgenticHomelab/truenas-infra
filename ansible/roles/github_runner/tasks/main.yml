@@ -23,9 +23,9 @@
   loop_control:
     label: "{{ item.name }}"
 
-- name: Install base packages
+- name: Install runner and headless browser prerequisites
   ansible.builtin.apt:
-    name: "{{ github_runner_packages }}"
+    name: "{{ github_runner_packages + github_runner_browser_packages }}"
     state: present
     update_cache: true
     cache_valid_time: 3600

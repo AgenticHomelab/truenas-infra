@@ -21,5 +21,13 @@ jobs:
           set -euo pipefail
           test "$(uname -s)" = Linux
           test "$(uname -m)" = x86_64
+          command -v make
+          command -v gcc
+          command -v cc
+          command -v python3
+          make --version
+          gcc --version
+          cc --version
+          python3 --version
           docker version
           docker run --rm hello-world

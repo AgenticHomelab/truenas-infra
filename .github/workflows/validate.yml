@@ -70,6 +70,10 @@ jobs:
             --inventory inventory/hosts.example.yml \
             github-runner.yml \
             --syntax-check
+          cd ..
+          "${RUNNER_TEMP}/ansible-venv/bin/python" -m unittest discover \
+            --start-directory tests \
+            --pattern 'test_github_runner_prerequisites.py'
 
       - name: Assemble clean tracked-file scan tree
         shell: bash
