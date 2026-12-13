@@ -31,7 +31,7 @@ run "runner_uses_verified_storage_and_host_resources" {
       jsondecode(truenas_vm_device.runner_display.attributes).web,
       !contains(keys(jsondecode(truenas_vm_device.runner_display.attributes)), "password"),
       truenas_vm_device.runner_display.attributes_secrets_wo == null,
-      truenas_vm_device.runner_display.attributes_secrets_wo_version == 2,
+      truenas_vm_device.runner_display.attributes_secrets_wo_version == 3,
       truenas_vm_device.runner_display.order == 1003,
       jsondecode(truenas_vm_device.ubuntu_installer[0].attributes).path == "/mnt/scratch/vm/ubuntu-26.04.1-live-server-amd64.iso",
     ])
