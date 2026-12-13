@@ -18,7 +18,7 @@ and work directories are separate for each instance. Guest addresses, SSH
 settings, TrueNAS API inputs, backend configuration and personal-repository
 URLs belong in protected operator inputs, not this repository.
 
-The proposed allocation is 4 vCPU, 8192 MiB RAM and a 100 GiB logical ZVOL.
+The proposed allocation is 4 vCPU, 16384 MiB RAM and a 100 GiB logical ZVOL.
 The ZVOL is sparse, so physical use grows with guest writes. Confirm available
 host CPU/RAM, free pool space, the exact `scratch/vm` dataset and a supported
 network bridge from live TrueNAS state before planning or applying. TrueNAS

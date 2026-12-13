@@ -75,7 +75,7 @@ variable "vm_vcpus" {
 variable "vm_memory_mib" {
   description = "Guest memory in MiB; review against verified TrueNAS host capacity before apply."
   type        = number
-  default     = 8192
+  default     = 16384
 
   validation {
     condition     = var.vm_memory_mib >= 1024 && floor(var.vm_memory_mib) == var.vm_memory_mib
