@@ -58,7 +58,7 @@ resource "truenas_vm_device" "runner_display" {
   })
 
   attributes_secrets_wo         = jsonencode({ password = var.runner_display_password })
-  attributes_secrets_wo_version = 3
+  attributes_secrets_wo_version = 4
   order                         = 1003
 }
 
