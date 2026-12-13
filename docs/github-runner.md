@@ -182,6 +182,10 @@ resources, recreate the VM from this root, repeat the Ubuntu install, and run
 the same Ansible playbook. Do not retain or restore the old VM disk as part of
 the normal rebuild.
 
-After registration, run the `Self-hosted runner smoke test` workflow manually
-from this repository's Actions tab. It verifies Linux x86-64 and executes
-Docker's `hello-world` container on the runner.
+For acceptance, dispatch a small workflow from an eligible private repository
+with `runs-on: [self-hosted, linux, x64, homelab-ci]`. Check Linux x86-64,
+`docker version`, and a `docker run --rm hello-world`. Organization runner-group
+repository access determines which repositories can use the runner. Keep
+public-repository jobs on GitHub-hosted runners: GitHub warns that forked pull
+requests can execute untrusted code on persistent self-hosted runners
+([secure use reference](https://docs.github.com/en/actions/reference/security/secure-use)).
