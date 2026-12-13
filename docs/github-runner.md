@@ -2,8 +2,16 @@
 
 The `virtualization/` OpenTofu root owns the disposable TrueNAS VM object
 `githubrunner01`, with Ubuntu guest hostname `github-runner-01`, its disk and
-network and VNC display devices. The display is bound to loopback and uses
-TrueNAS web access for the installation console. The Ansible role in
+network and SPICE display devices. The display is bound to loopback and uses
+TrueNAS web access for the installation console. TrueNAS requires a display
+password; pass it through the ephemeral `TF_VAR_runner_display_password`
+environment variable when creating or rotating the display. The provider
+accepts it through a write-only attribute, so OpenTofu does not store it in
+the plan or state. Set the same environment variable for both plan and apply;
+unset it after applying. To rotate the password, set a new transient value and
+increment `attributes_secrets_wo_version` in the display resource.
+
+The Ansible role in
 `ansible/` installs Docker and the official GitHub Actions Runner, and
 registers one or more service-backed runner instances. Runner installation
 and work directories are separate for each instance. Guest addresses, SSH
