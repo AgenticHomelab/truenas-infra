@@ -182,10 +182,37 @@ resources, recreate the VM from this root, repeat the Ubuntu install, and run
 the same Ansible playbook. Do not retain or restore the old VM disk as part of
 the normal rebuild.
 
-For acceptance, dispatch a small workflow from an eligible private repository
-with `runs-on: [self-hosted, linux, x64, homelab-ci]`. Check Linux x86-64,
-`docker version`, and a `docker run --rm hello-world`. Organization runner-group
-repository access determines which repositories can use the runner. Keep
-public-repository jobs on GitHub-hosted runners: GitHub warns that forked pull
-requests can execute untrusted code on persistent self-hosted runners
-([secure use reference](https://docs.github.com/en/actions/reference/security/secure-use)).
+## GitHub repository access and security settings
+
+This deployment is approved to serve all current and future organization
+repositories, public and private, plus the active repositories under the
+operator's personal account. In the organization, configure the existing
+**Default** self-hosted runner group for **All repositories** and enable public
+repository access. Preserve the existing private repository access. This
+applies to future organization repositories without maintaining a repository
+allowlist.
+
+Personal repositories use repository-level runner registrations. Enumerate the
+operator's active repositories with the GitHub CLI, compare them to the
+protected `github-runner-instances.yml`, and add one repository entry for each
+missing registration. Archived historical repositories are not active CI
+consumers. Continue to include the `homelab-ci` label and use a separate
+short-lived token environment variable for each new scope.
+
+Require approval for public repository fork pull-request workflows from **all
+external contributors**. Keep fork pull-request workflows disabled for private
+repositories, with secrets and write tokens unavailable. Verify these values
+in each account's GitHub Actions settings or through the Actions permissions
+API. Approval is separate from runner-group access.
+
+The operator accepts that public workflows, including approved fork pull
+requests, can execute untrusted repository code on the persistent VM and shared
+Docker daemon. This deployment retains that shared architecture and does not
+add repository-specific runner groups, network isolation, or ephemeral
+workers. Jobs request the runner with
+`runs-on: [self-hosted, linux, x64, homelab-ci]`.
+
+For acceptance, dispatch the dedicated `Self-hosted runner smoke test` from
+each required public and private repository. It verifies Linux x86-64, Docker
+daemon access, and a `hello-world` container. The organization-level test must
+use a repository allowed by the Default group.
