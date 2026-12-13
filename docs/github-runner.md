@@ -2,12 +2,13 @@
 
 The `virtualization/` OpenTofu root owns the disposable TrueNAS VM object
 `githubrunner01`, with Ubuntu guest hostname `github-runner-01`, its disk and
-network device. The Ansible role in `ansible/` installs Docker and
-the official GitHub Actions Runner, and registers one or more service-backed
-runner instances. Runner installation and work directories are separate for
-each instance. Guest addresses, SSH settings, TrueNAS API inputs, backend
-configuration and personal-repository URLs belong in protected operator
-inputs, not this repository.
+network and VNC display devices. The display is bound to loopback and uses
+TrueNAS web access for the installation console. The Ansible role in
+`ansible/` installs Docker and the official GitHub Actions Runner, and
+registers one or more service-backed runner instances. Runner installation
+and work directories are separate for each instance. Guest addresses, SSH
+settings, TrueNAS API inputs, backend configuration and personal-repository
+URLs belong in protected operator inputs, not this repository.
 
 The proposed allocation is 4 vCPU, 8192 MiB RAM and a 100 GiB logical ZVOL.
 The ZVOL is sparse, so physical use grows with guest writes. Confirm available

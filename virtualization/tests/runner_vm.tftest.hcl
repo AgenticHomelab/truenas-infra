@@ -25,9 +25,14 @@ run "runner_uses_verified_storage_and_host_resources" {
       !truenas_vm.runner.running,
       jsondecode(truenas_vm_device.runner_disk.attributes).path == "/dev/zvol/scratch/vm/github-runner-01",
       jsondecode(truenas_vm_device.runner_network.attributes).nic_attach == "test-bridge",
+      jsondecode(truenas_vm_device.runner_display.attributes).dtype == "DISPLAY",
+      jsondecode(truenas_vm_device.runner_display.attributes).type == "VNC",
+      jsondecode(truenas_vm_device.runner_display.attributes).bind == "127.0.0.1",
+      jsondecode(truenas_vm_device.runner_display.attributes).web,
+      truenas_vm_device.runner_display.order == 1003,
       jsondecode(truenas_vm_device.ubuntu_installer[0].attributes).path == "/mnt/scratch/vm/ubuntu-26.04.1-live-server-amd64.iso",
     ])
-    error_message = "The runner must use the verified dataset and bridge, approved VM sizing, and installer path."
+    error_message = "The runner must use the verified dataset, bridge, display, approved sizing, and installer path."
   }
 }
 
