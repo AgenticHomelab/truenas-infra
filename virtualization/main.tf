@@ -51,13 +51,15 @@ resource "truenas_vm_device" "runner_display" {
 
   attributes = jsonencode({
     dtype      = "DISPLAY"
-    type       = "VNC"
+    type       = "SPICE"
     resolution = "1024x768"
     bind       = "127.0.0.1"
     web        = true
   })
 
-  order = 1003
+  attributes_secrets_wo         = jsonencode({ password = var.runner_display_password })
+  attributes_secrets_wo_version = 1
+  order                         = 1003
 }
 
 resource "truenas_vm_device" "ubuntu_installer" {

@@ -100,6 +100,20 @@ variable "vm_running" {
   default     = false
 }
 
+variable "runner_display_password" {
+  description = "Transient password used only when TrueNAS creates or updates the SPICE display device."
+  type        = string
+  default     = null
+  nullable    = true
+  sensitive   = true
+  ephemeral   = true
+
+  validation {
+    condition     = var.runner_display_password == null || length(trimspace(var.runner_display_password)) >= 8
+    error_message = "Provide a display password of at least eight non-whitespace characters when creating or updating the display."
+  }
+}
+
 variable "ubuntu_installer_iso_path" {
   description = "Optional TrueNAS path to the Ubuntu Server installer ISO during the initial OS install."
   type        = string

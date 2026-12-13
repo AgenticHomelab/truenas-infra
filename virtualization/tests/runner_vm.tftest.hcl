@@ -26,9 +26,12 @@ run "runner_uses_verified_storage_and_host_resources" {
       jsondecode(truenas_vm_device.runner_disk.attributes).path == "/dev/zvol/scratch/vm/github-runner-01",
       jsondecode(truenas_vm_device.runner_network.attributes).nic_attach == "test-bridge",
       jsondecode(truenas_vm_device.runner_display.attributes).dtype == "DISPLAY",
-      jsondecode(truenas_vm_device.runner_display.attributes).type == "VNC",
+      jsondecode(truenas_vm_device.runner_display.attributes).type == "SPICE",
       jsondecode(truenas_vm_device.runner_display.attributes).bind == "127.0.0.1",
       jsondecode(truenas_vm_device.runner_display.attributes).web,
+      !contains(keys(jsondecode(truenas_vm_device.runner_display.attributes)), "password"),
+      truenas_vm_device.runner_display.attributes_secrets_wo == null,
+      truenas_vm_device.runner_display.attributes_secrets_wo_version == 1,
       truenas_vm_device.runner_display.order == 1003,
       jsondecode(truenas_vm_device.ubuntu_installer[0].attributes).path == "/mnt/scratch/vm/ubuntu-26.04.1-live-server-amd64.iso",
     ])
