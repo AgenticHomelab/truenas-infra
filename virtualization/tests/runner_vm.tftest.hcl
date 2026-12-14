@@ -20,7 +20,7 @@ run "runner_uses_verified_storage_and_host_resources" {
       !truenas_zvol.runner.force_destroy,
       truenas_vm.runner.name == "githubrunner01",
       truenas_vm.runner.vcpus == 4,
-      truenas_vm.runner.memory == 8192,
+      truenas_vm.runner.memory == 16384,
       truenas_vm.runner.autostart,
       !truenas_vm.runner.running,
       jsondecode(truenas_vm_device.runner_disk.attributes).path == "/dev/zvol/scratch/vm/github-runner-01",
