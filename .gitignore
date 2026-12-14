@@ -26,3 +26,6 @@ crash.*.log
 # Operator-only import/override configuration containing live resource metadata
 *.private.tf
 *.import.tf
+
+# Generated Gemini Web context file
+repo-context.md
