@@ -18,6 +18,32 @@ and work directories are separate for each instance. Guest addresses, SSH
 settings, TrueNAS API inputs, backend configuration and personal-repository
 URLs belong in protected operator inputs, not this repository.
 
+## Managed CI prerequisites
+
+The role declares a curated set of general runner prerequisites rather than
+capturing the guest's installed-package inventory. `build-essential` provides
+GNU Make, GCC, G++, and C library headers for jobs that build cgo code or use
+Go's race detector. `python3` supports common CI and container-acceptance
+utilities. The role installs the Ubuntu 26.04 x86-64 native libraries and
+fonts used by headless Chromium, while GitHub Actions continues to install
+project-specific Go/Node versions, npm dependencies, and browser binaries.
+The browser package list is based on the Ubuntu 26.04 Chromium dependency set
+for [Playwright 1.65.2](https://github.com/microsoft/playwright/blob/v1.65.2/packages/playwright-core/src/server/registry/nativeDeps.ts);
+review it when the runner OS or browser tooling changes.
+
+The runner service account remains a non-root account in the `docker` group;
+the role does not grant it sudo access. The Docker group allows control of the
+Docker daemon and must only be assigned to repositories trusted to execute on
+this runner.
+
+Playwright's [`--with-deps` option](https://playwright.dev/docs/browsers#install-system-dependencies)
+runs the Linux package manager and requires root privileges even when its
+packages are already present. Ansible provisioning does not make that command
+safe to run from an unprivileged CI job. Keep OS dependency installation in
+Ansible and use the project's Playwright command to install only its browser
+binaries in CI. Do not grant the runner service account apt or general sudo
+privileges for browser setup.
+
 The proposed allocation is 4 vCPU, 16384 MiB RAM and a 100 GiB logical ZVOL.
 The ZVOL is sparse, so physical use grows with guest writes. Confirm available
 host CPU/RAM, free pool space, the exact `scratch/vm` dataset and a supported
