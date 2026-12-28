@@ -6,7 +6,12 @@ production-specific endpoint and Cloud Backup values are held in the private
 
 - `config/truenas/storage.tfvars`: `truenas_api_endpoint`,
   `cloud_backup_webdav_url`, `cloud_backup_webdav_user`,
-  `borgwarehouse_source_path`.
+  `borgwarehouse_source_path`, Phase 1 WebDAV disable switches
+  (`borgwarehouse_webdav_enabled`, `garage_offsite_enabled`,
+  `immich_media_offsite_enabled`, `longhorn_backup_offsite_enabled`), and
+  declarative Google Drive offsite task definitions
+  (`google_drive_offsite_enabled`, `google_drive_offsite_tasks`, optional
+  `google_drive_team_drive`).
 - `config/truenas/identities.tfvars`: `truenas_api_endpoint`.
 
 The new virtualization root's inputs belong in
@@ -37,11 +42,16 @@ Existing complete protected root-specific tfvars, Vault-selected password,
 API key files, independent S3 backend selectors and execution identities must
 remain supplied independently. Preserve the approved Garage activation flags
 and independently held crypt inputs as part of the complete storage inputs.
-Do not log, commit or redistribute credential values. Sensitive provider
-configuration, including the WebDAV credential, may be present in protected
-state; sensitivity marking alone does not prevent persistence. The Garage
-crypt password and salt use ephemeral inputs and write-only provider fields
-instead. OCI Vault stays the authority for stable credentials. The private source does not trigger live reconciliation.
+Do not log, commit or redistribute credential values. Sensitive provider configuration, including the legacy WebDAV credential, may
+be present in protected state; sensitivity marking alone does not prevent
+persistence. The Garage crypt password and salt (`encryption_password`,
+`encryption_salt`) and the Google Drive OAuth credentials
+(`TF_VAR_google_drive_client_id`, `TF_VAR_google_drive_client_secret`,
+`TF_VAR_google_drive_token` via `provider_secrets_wo`) use ephemeral inputs and
+write-only provider fields instead so they never enter Git or state. See
+[Google Drive backup migration](google-drive-backup.md) for the OAuth bootstrap
+and Phase 2 Hetzner retirement checklist. OCI Vault stays the authority for
+stable credentials. The private source does not trigger live reconciliation.
 
 The operator workstation uses the public ACME and identities roots and is the
 intended execution owner for the new virtualization root. Hermes uses the

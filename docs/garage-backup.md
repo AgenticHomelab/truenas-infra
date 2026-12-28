@@ -22,15 +22,19 @@ be enabled without the snapshot-policy switch.
 
 ## Crypt and offsite transfer
 
-The Garage Cloud Sync task reuses the existing WebDAV credential by reference
-but is separate from the enabled BorgWarehouse task in
-`storage/cloud_backup.tf`. Garage activation must preserve the existing
-BorgWarehouse backup. The approved Garage rclone crypt password and salt are
-ephemeral, sensitive runtime inputs and never enter Git or state. The optional
-Immich-media and Longhorn-backup tasks reuse this same pair; enabling them
-expands its decryption scope rather than creating a second key pair. Keep the
-pair in independent recovery custody that survives complete NAS loss, and
-verify that the custodian can retrieve it without TrueNAS.
+The legacy Garage Cloud Sync task reuses the existing WebDAV credential by
+reference and is separate from the BorgWarehouse task in
+`storage/cloud_backup.tf`. During Phase 1 of the Google Drive migration, both
+legacy WebDAV tasks remain preserved in state with `prevent_destroy = true` and
+are paused declaratively (`enabled = false`) while replacement encrypted
+Google Drive tasks run from `storage/google_drive_offsite.tf` (see
+[Google Drive offsite backup migration](google-drive-backup.md)). The approved
+Garage rclone crypt password and salt are ephemeral, sensitive runtime inputs
+and never enter Git or state. The optional WebDAV user-data tasks and the
+declarative Google Drive tasks reuse this same pair; enabling them expands its
+decryption scope rather than creating a second key pair. Keep the pair in
+independent recovery custody that survives complete NAS loss, and verify that
+the custodian can retrieve it without TrueNAS.
 
 The transfer is an encrypted PUSH with SYNC semantics. A completed SYNC
 removes destination files absent from the source. It is **not atomic**:
