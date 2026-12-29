@@ -47,12 +47,16 @@ Each OpenTofu root retains its own independently protected OCI Object Storage
 backend, state lineage and native lockfile. **Do not initialize against
 production state, import, plan or apply** merely to verify publication.
 
-The [Garage backup protection guide](docs/garage-backup.md) explains why
-snapshots, encrypted copies and verified restoration are distinct controls.
-There are two distinct Cloud Sync tasks: the adopted BorgWarehouse task is
-kept enabled, while the separate Garage task uses the protected
-`garage_offsite_enabled` input. Preserve the accepted Garage activation inputs.
-Verify actual task status and backup freshness independently of Git.
+The [Google Drive offsite backup migration guide](docs/google-drive-backup.md)
+documents the active Phase 1 hybrid model: TrueNAS owns and refreshes the
+Google Drive OAuth credential natively via a one-time Web UI login, while
+OpenTofu references only its non-secret numeric ID
+(`google_drive_credentials_id`) and manages the encrypted `PUSH`/`SYNC` tasks
+declaratively (`storage/google_drive_offsite.tf`) while pausing legacy Hetzner
+WebDAV tasks (`enabled = false`, `prevent_destroy = true`) until Phase 2.
+See [Garage backup protection](docs/garage-backup.md) for snapshot and
+restoration boundaries. Verify actual task status, encryption recovery and
+backup freshness independently of Git.
 
 ## Validation and safety
 
