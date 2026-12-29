@@ -27,6 +27,13 @@ variable "cloud_backup_webdav_password" {
   nullable    = false
 }
 
+variable "borgwarehouse_webdav_enabled" {
+  description = "Keep true for backward compatibility with existing Hetzner WebDAV backups; set false during Phase 1 cutover to pause transfers while preserving the resource in state."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
 resource "truenas_cloudsync_credentials" "cloud_backup" {
   name = "Cloud Backup"
 
@@ -52,10 +59,11 @@ resource "truenas_cloudsync_task" "cloud_backup" {
     folder = "/backups/truenas/borgwarehouse"
   })
 
-  # Preserve the adopted, active daily offsite backup task.
+  # Preserve the adopted BorgWarehouse WebDAV task in state during Phase 1;
+  # set borgwarehouse_webdav_enabled = false to pause transfers declaratively.
   direction     = "PUSH"
   transfer_mode = "SYNC"
-  enabled       = true
+  enabled       = var.borgwarehouse_webdav_enabled
 
   schedule = {
     minute = "0"

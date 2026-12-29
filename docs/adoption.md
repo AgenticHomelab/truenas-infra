@@ -58,5 +58,6 @@ not authorize changes to actual snapshots or CSI children.
 
 Use the provider key selected for the root. Hermes fleet monitoring uses
 its separate credential only for the documented read operations. See the
-[Garage guide](garage-backup.md) for the retained Cloud Sync and recovery
-boundaries.
+[Garage guide](garage-backup.md) and the
+[Google Drive offsite backup guide](google-drive-backup.md) for the retained
+Cloud Sync and recovery boundaries.
