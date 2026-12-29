@@ -1,95 +1,46 @@
-# Declarative Google Drive Cloud Sync credential and per-dataset encrypted
-# PUSH/SYNC tasks. Opt-in via var.google_drive_offsite_enabled (default false)
-# so public offline plans remain inert by default.
+# Declarative per-dataset encrypted Google Drive PUSH/SYNC tasks using a
+# hybrid credential model: TrueNAS natively creates and refreshes the Google
+# Drive OAuth credential via a one-time UI "Log in to Provider" login, while
+# OpenTofu references only its non-secret numeric credential ID and manages
+# all Cloud Sync tasks declaratively.
 #
-# All OAuth credentials use ephemeral runtime inputs passed to the pinned
-# truenas/truenas v1.11.0 provider's write-only provider_secrets_wo attribute,
-# so client_id, client_secret and token never enter OpenTofu state or Git.
-# Encryption reuses the existing ephemeral write-only Garage crypt pair.
+# Opt-in via var.google_drive_offsite_enabled (default false) so public
+# offline plans remain inert by default. Because OpenTofu never manages or
+# reads the Google Drive credential resource, zero OAuth secrets enter Git,
+# OCI Vault, or OpenTofu state, and native access_token refreshes cause zero
+# plan drift. Encryption reuses the existing ephemeral write-only Garage crypt
+# pair.
 
 variable "google_drive_offsite_enabled" {
-  description = "Enable the declarative Google Drive Cloud Sync credential and configured offsite backup tasks."
+  description = "Enable the declarative Google Drive offsite backup tasks referencing the UI-managed TrueNAS credential ID."
   type        = bool
   default     = false
   nullable    = false
 }
 
-variable "google_drive_client_id" {
-  description = "Google Cloud OAuth 2.0 client ID for TrueNAS Cloud Sync. Ephemeral, sensitive, supplied at runtime from OCI Vault; never persisted in state or Git."
-  type        = string
-  sensitive   = true
-  ephemeral   = true
+variable "google_drive_credentials_id" {
+  description = "Non-secret numeric ID of the existing UI-managed TrueNAS Google Drive Cloud Sync credential (obtained after one-time 'Log in to Provider' via midclt call cloudsync.credentials.query). Required when google_drive_offsite_enabled is true and at least one task is configured."
+  type        = number
   default     = null
   nullable    = true
 
   validation {
     condition = (
-      (!var.google_drive_offsite_enabled && var.google_drive_client_id == null) ||
-      (var.google_drive_client_id != null && length(trimspace(var.google_drive_client_id)) > 0)
-    )
-    error_message = "When Google Drive offsite backups are enabled (or when supplied), google_drive_client_id must be a non-empty string."
-  }
-}
-
-variable "google_drive_client_secret" {
-  description = "Google Cloud OAuth 2.0 client secret for TrueNAS Cloud Sync. Ephemeral, sensitive, supplied at runtime from OCI Vault; never persisted in state or Git."
-  type        = string
-  sensitive   = true
-  ephemeral   = true
-  default     = null
-  nullable    = true
-
-  validation {
-    condition = (
-      (!var.google_drive_offsite_enabled && var.google_drive_client_secret == null) ||
-      (var.google_drive_client_secret != null && length(trimspace(var.google_drive_client_secret)) > 0)
-    )
-    error_message = "When Google Drive offsite backups are enabled (or when supplied), google_drive_client_secret must be a non-empty string."
-  }
-}
-
-variable "google_drive_token" {
-  description = "JSON-formatted Google Drive OAuth token generated via rclone authorize \"drive\" (must contain access_token and refresh_token). Ephemeral, sensitive, supplied at runtime from OCI Vault; never persisted in state or Git."
-  type        = string
-  sensitive   = true
-  ephemeral   = true
-  default     = null
-  nullable    = true
-
-  validation {
-    condition = (
-      (!var.google_drive_offsite_enabled && var.google_drive_token == null) ||
-      try(
-        length(trimspace(tostring(jsondecode(var.google_drive_token).access_token))) > 0 &&
-        length(trimspace(tostring(jsondecode(var.google_drive_token).refresh_token))) > 0,
-        false
+      var.google_drive_credentials_id == null ||
+      (
+        var.google_drive_credentials_id >= 1 &&
+        floor(var.google_drive_credentials_id) == var.google_drive_credentials_id
       )
     )
-    error_message = "When Google Drive offsite backups are enabled (or when supplied), google_drive_token must be a valid JSON object containing non-empty access_token and refresh_token strings."
+    error_message = "When supplied, google_drive_credentials_id must be a positive integer."
   }
-}
-
-variable "google_drive_team_drive" {
-  description = "Optional Google Shared Drive (Team Drive) ID. Leave empty to target My Drive."
-  type        = string
-  default     = ""
-  nullable    = false
 
   validation {
-    condition     = var.google_drive_team_drive == "" || can(regex("^[A-Za-z0-9_-]+$", var.google_drive_team_drive))
-    error_message = "google_drive_team_drive must be empty (for My Drive) or a valid Shared Drive alphanumeric identifier."
-  }
-}
-
-variable "google_drive_credentials_wo_version" {
-  description = "Write-only version trigger for Google Drive OAuth secrets in provider_secrets_wo. Increment when rotating OAuth credentials."
-  type        = number
-  default     = 1
-  nullable    = false
-
-  validation {
-    condition     = var.google_drive_credentials_wo_version >= 1 && floor(var.google_drive_credentials_wo_version) == var.google_drive_credentials_wo_version
-    error_message = "google_drive_credentials_wo_version must be a positive integer."
+    condition = (
+      !(var.google_drive_offsite_enabled && length(var.google_drive_offsite_tasks) > 0) ||
+      var.google_drive_credentials_id != null
+    )
+    error_message = "When google_drive_offsite_enabled is true and google_drive_offsite_tasks is non-empty, google_drive_credentials_id must be set to the positive integer ID of the UI-managed TrueNAS Google Drive Cloud Sync credential."
   }
 }
 
@@ -201,39 +152,12 @@ variable "google_drive_offsite_tasks" {
   }
 }
 
-resource "truenas_cloudsync_credentials" "google_drive_offsite" {
-  count = var.google_drive_offsite_enabled ? 1 : 0
-
-  name = "Google Drive Offsite"
-
-  provider_config = jsonencode(merge(
-    {
-      type = "GOOGLE_DRIVE"
-    },
-    var.google_drive_team_drive != "" ? { team_drive = var.google_drive_team_drive } : {}
-  ))
-
-  # Write-only overlay supported by truenas/truenas v1.11.0:
-  # OAuth credentials are merged over provider_config on apply and never
-  # persisted in OpenTofu state or read back on refresh.
-  provider_secrets_wo = jsonencode({
-    client_id     = var.google_drive_client_id
-    client_secret = var.google_drive_client_secret
-    token         = var.google_drive_token
-  })
-  provider_secrets_wo_version = var.google_drive_credentials_wo_version
-
-  lifecycle {
-    prevent_destroy = true
-  }
-}
-
 resource "truenas_cloudsync_task" "google_drive_offsite" {
   for_each = var.google_drive_offsite_enabled ? var.google_drive_offsite_tasks : {}
 
   description = each.value.description
   path        = each.value.path
-  credentials = truenas_cloudsync_credentials.google_drive_offsite[0].id
+  credentials = var.google_drive_credentials_id
 
   attributes = jsonencode({
     folder = each.value.folder

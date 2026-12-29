@@ -1,82 +1,117 @@
 # Google Drive offsite backup migration
 
-This guide documents the declarative Google Drive Cloud Sync design in
+This guide documents the hybrid Google Drive Cloud Sync design in
 `storage/google_drive_offsite.tf` and the two-phase cutover from legacy
 Hetzner Nextcloud/WebDAV offsite backups. It contains no private dataset paths,
-hostnames, OAuth secrets, or recovery keys.
+hostnames, live credential IDs, OAuth secrets, or recovery keys.
 
-## Provider schema and state sensitivity (`truenas/truenas` v1.11.0)
+## Hybrid model and `truenas/truenas` v1.11.0 schema decision
 
-The pinned `truenas/truenas` `1.11.0` provider exposes write-only secret
-overlays on both resources:
+Google Drive offsite backups intentionally separate OAuth credential lifecycle
+from task management:
 
-- `truenas_cloudsync_credentials`:
-  - `provider_config` (required JSON, marked sensitive) holds only non-secret
-    metadata (`{"type":"GOOGLE_DRIVE"}` plus optional `"team_drive"`).
-  - `provider_secrets_wo` (write-only JSON, never stored in state or read back
-    on refresh) merges the ephemeral OAuth fields (`client_id`,
-    `client_secret`, `token`) onto `provider_config` during create and whenever
-    `provider_secrets_wo_version` (`google_drive_credentials_wo_version`) is
-    incremented.
-- `truenas_cloudsync_task`:
-  - `encryption_password` and `encryption_salt` are write-only and reuse the
-    existing ephemeral Garage rclone crypt pair (`garage_crypt_password`,
-    `garage_crypt_salt`), triggered by `encryption_wo_version`
-    (`google_drive_encryption_wo_version`).
+- **TrueNAS owns the Google Drive OAuth credential natively:** A one-time
+  TrueNAS Web UI **Log in to Provider** flow creates and refreshes the Google
+  Drive OAuth token natively inside TrueNAS. This avoids creating a custom
+  Google Cloud OAuth app, avoids publishing public Branding/privacy URLs, keeps
+  zero Google OAuth secrets in OCI Vault or OpenTofu state, and prevents
+  `access_token` drift in `tofu plan`.
+- **OpenTofu owns all Cloud Sync tasks declaratively:** `storage/google_drive_offsite.tf`
+  accepts the non-secret numeric credential ID via `google_drive_credentials_id`
+  (`number`, default `null`) and wires it directly into
+  `truenas_cloudsync_task.google_drive_offsite[*].credentials` (which the
+  `truenas/truenas` `1.11.0` schema defines as `type = number`, `required = true`).
+- **Why `data.truenas_cloudsync_credentials` is intentionally NOT used:**
+  Although `truenas/truenas` `1.11.0` exposes a `truenas_cloudsync_credentials`
+  data source (lookup by `name`), its schema returns `provider_config` as a
+  computed sensitive string ("JSON document of provider settings, as returned by
+  the API"). OpenTofu persists data-source attributes into state even when
+  marked `sensitive = true`, which would pull the live Google OAuth token into
+  state and drift whenever TrueNAS refreshes the short-lived `access_token`.
+  Passing the non-secret numeric ID via `google_drive_credentials_id` ensures
+  OpenTofu never reads, writes, or drifts on Google OAuth tokens.
+- **Write-only task encryption and structured bandwidth limits:**
+  - `truenas_cloudsync_task` sets `encryption_password` and `encryption_salt`
+    as write-only attributes reusing the existing ephemeral Garage rclone crypt
+    pair (`garage_crypt_password`, `garage_crypt_salt`), triggered by
+    `encryption_wo_version` (`google_drive_encryption_wo_version`), so crypt
+    secrets never enter state or Git.
   - `bwlimit` is a list of `{ time = "HH:MM", bandwidth = <bytes_per_second> }`
     objects (matching the TrueNAS middleware API rather than rclone's CLI
     `"00:00,8M"` string syntax).
 
-Because both OAuth credentials and rclone crypt inputs use `ephemeral = true`
-variables with write-only provider attributes, none of those secret values are
-persisted in OpenTofu state or committed to Git.
+## One-time TrueNAS UI OAuth bootstrap
 
-## Zero-UI Google Drive OAuth bootstrap
+Perform the one-time Google Drive OAuth login in the TrueNAS Web UI before
+enabling declarative tasks in OpenTofu:
 
-Configure the Google Drive credential entirely through OCI Vault and OpenTofu
-without creating or editing credentials in the TrueNAS Web UI:
-
-1. **Create a dedicated Google Cloud OAuth 2.0 Desktop client:**
-   - In Google Cloud Console, enable the **Google Drive API**.
-   - Configure the OAuth consent screen and publish the app to **Production**
-     (apps left in *Testing* mode expire refresh tokens after 7 days).
-   - Create an **OAuth client ID** of type **Desktop app** and record its
-     `client_id` and `client_secret`. Using a dedicated OAuth client avoids
-     shared-client rate limiting during multi-TB backups.
-2. **Mint the OAuth token locally with `rclone`:**
-   - Run on a trusted operator workstation (never on CI or in shared logs):
+1. **Create the credential in the TrueNAS Web UI:**
+   - Open **Credentials → Backup Credentials → Cloud Sync Credentials → Add**.
+   - Set **Name** (for example `Google Drive Offsite`) and select **Provider:
+     Google Drive**.
+   - Click **Log in to Provider**, sign in with the Google account that owns
+     the 5 TB storage plan, grant Drive access, and save the credential.
+   - TrueNAS stores the OAuth refresh/access tokens internally and refreshes
+     expiring access tokens automatically.
+2. **Read the non-secret numeric credential ID without printing tokens:**
+   - On TrueNAS, query **only** the `id` and `name` fields (never omit
+     `select`, so `provider` tokens and legacy WebDAV passwords are never
+     printed to terminal output or logs):
 
      ```sh
-     rclone authorize "drive" "<client_id>" "<client_secret>"
+     midclt call cloudsync.credentials.query '[]' '{"select": ["id", "name"]}'
      ```
 
-   - Complete the browser consent flow using the Google account that owns the
-     5 TB storage plan.
-   - Capture the JSON token blob printed between the `--->` and `<---` markers
-     and verify it contains both `access_token` and `refresh_token`.
-3. **Store OAuth material in OCI Vault (never in Git):**
-   - Create/update dedicated OCI Vault secrets for `google_drive_client_id`,
-     `google_drive_client_secret`, and `google_drive_token` (plus any scoped
-     IAM read grant required by the approved execution host).
-   - Retain independent off-host recovery custody for the OAuth client details
-     and the shared rclone crypt password/salt pair.
+   - Record the positive integer `id` corresponding to the new Google Drive
+     credential.
+3. **Configure private noncredential inputs (`homelab-secrets`):**
+   - Set `google_drive_credentials_id = <id>` in the private
+     `config/truenas/storage.tfvars` file (never commit live credential IDs to
+     public `truenas-infra`).
+   - Validation in `storage/google_drive_offsite.tf` fails closed if
+     `google_drive_offsite_enabled = true` and `google_drive_offsite_tasks` is
+     non-empty while `google_drive_credentials_id` is `null` or not a positive
+     integer.
 4. **Run a locked, refreshing plan before applying:**
-   - Export the three ephemeral runtime inputs only inside the execution
-     process (`TF_VAR_google_drive_client_id`,
-     `TF_VAR_google_drive_client_secret`, `TF_VAR_google_drive_token`) alongside
-     existing required `storage/` runtime variables and the private
-     `config/truenas/storage.tfvars` overlay from `homelab-secrets`.
+   - Supply the existing required `storage/` runtime inputs (TrueNAS API key,
+     retained Phase 1 legacy WebDAV password, and the ephemeral Garage rclone
+     crypt pair) plus the private `config/truenas/storage.tfvars` overlay. No
+     Google Drive OAuth environment variables or OCI Vault secrets are needed.
    - Run `tofu -chdir=storage plan` with native S3 locking enabled and confirm:
      - Legacy Hetzner `truenas_cloudsync_task.cloud_backup` and
        `truenas_cloudsync_task.garage_offsite` are updated in-place to
        `enabled = false` (never destroyed in Phase 1).
-     - `truenas_cloudsync_credentials.google_drive_offsite[0]` and the intended
-       `truenas_cloudsync_task.google_drive_offsite[...]` entries are created.
+     - Zero `truenas_cloudsync_credentials` resources are created or modified
+       for Google Drive.
+     - The intended `truenas_cloudsync_task.google_drive_offsite[...]` entries
+       are created with `credentials = <id>`.
      - Existing datasets, static NFS exports, and native snapshot tasks show
        zero unexpected changes.
-5. **Rotate OAuth credentials later:**
-   - Update the OCI Vault secret(s), increment
-     `google_drive_credentials_wo_version`, and review/apply the resulting plan.
+5. **Re-authorizing later (if ever revoked):**
+   - Normal `access_token` refreshes happen transparently inside TrueNAS with
+     zero OpenTofu plan drift.
+   - If Google ever revokes the refresh token, re-run **Log in to Provider** on
+     the *same* existing Cloud Sync credential in the TrueNAS Web UI so its
+     numeric ID stays unchanged and OpenTofu requires no changes.
+
+## Shared OAuth client rate-limit expectations
+
+TrueNAS's built-in **Log in to Provider** uses the shared TrueNAS/rclone OAuth
+client rather than a private Google Cloud project client:
+
+- **API query/metadata throttling:** Per-second Google Drive API query quotas
+  are shared across users of the built-in OAuth client. On datasets with very
+  large file counts, directory listings and metadata checks may encounter
+  transient `403`/`429` rate-limit responses; rclone's built-in pacer retries
+  these with exponential backoff, which can extend initial seed duration.
+- **Mitigations built into the declarative tasks:** Keep per-task `transfers`
+  modest (default `4`, or lower to `2` during heavy initial seeds), cap per-task
+  bandwidth via `bwlimit`, stagger overnight schedules so tasks do not contend
+  simultaneously, and stage initial multi-TB seeds sequentially.
+- **Future escape hatch:** If sustained shared-client throttling ever becomes an
+  operational bottleneck, the operator can switch only the UI-managed TrueNAS
+  credential to a dedicated Google Cloud OAuth client without changing its
+  numeric ID or modifying OpenTofu task state.
 
 ## Upload pacing (750 GiB / 24h limit)
 

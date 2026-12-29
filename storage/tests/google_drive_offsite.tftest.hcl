@@ -21,6 +21,8 @@ run "google_drive_offsite_is_inert_by_default" {
   command = plan
 
   variables {
+    google_drive_offsite_enabled = false
+    google_drive_credentials_id  = null
     google_drive_offsite_tasks = {
       borgwarehouse = {
         description = "Fixture BorgWarehouse Google Drive backup"
@@ -39,18 +41,17 @@ run "google_drive_offsite_is_inert_by_default" {
 
   assert {
     condition = alltrue([
-      length(truenas_cloudsync_credentials.google_drive_offsite) == 0,
       length(truenas_cloudsync_task.google_drive_offsite) == 0,
       truenas_cloudsync_task.cloud_backup.enabled,
       !truenas_cloudsync_task.garage_offsite.enabled,
       length(truenas_cloudsync_task.immich_media_offsite) == 0,
       length(truenas_cloudsync_task.longhorn_backup_offsite) == 0,
     ])
-    error_message = "Google Drive resources must remain inert while google_drive_offsite_enabled is false, and existing WebDAV defaults must remain intact."
+    error_message = "Google Drive tasks must remain inert while google_drive_offsite_enabled is false and google_drive_credentials_id is null, and existing WebDAV defaults must remain intact."
   }
 }
 
-run "phase1_cutover_pauses_webdav_and_enables_google_drive_tasks" {
+run "phase1_hybrid_cutover_pauses_webdav_and_enables_seven_google_drive_tasks" {
   command = plan
 
   variables {
@@ -60,14 +61,7 @@ run "phase1_cutover_pauses_webdav_and_enables_google_drive_tasks" {
     longhorn_backup_offsite_enabled = false
 
     google_drive_offsite_enabled = true
-    google_drive_client_id       = join(".", ["fixture-client", "apps", "example", "invalid"])
-    google_drive_client_secret   = join("-", ["fixture", "only", "oauth", "secret", "placeholder"])
-    google_drive_token = jsonencode({
-      access_token  = join("-", ["fixture", "access", "placeholder"])
-      token_type    = "Bearer"
-      refresh_token = join("-", ["fixture", "refresh", "placeholder"])
-      expiry        = "2099-01-01T00:00:00Z"
-    })
+    google_drive_credentials_id  = 42
 
     google_drive_offsite_tasks = {
       borgwarehouse = {
@@ -77,6 +71,63 @@ run "phase1_cutover_pauses_webdav_and_enables_google_drive_tasks" {
         schedule = {
           minute = "0"
           hour   = "02"
+          dom    = "*"
+          month  = "*"
+          dow    = "*"
+        }
+        transfers = 4
+        bwlimit = [
+          {
+            time      = "00:00"
+            bandwidth = 8388608
+          }
+        ]
+      }
+      dataset_two = {
+        description = "Dataset two encrypted Google Drive offsite backup"
+        path        = "/mnt/fixture/backups/dataset-two"
+        folder      = "/backups/truenas/dataset-two"
+        schedule = {
+          minute = "30"
+          hour   = "03"
+          dom    = "*"
+          month  = "*"
+          dow    = "*"
+        }
+        transfers = 4
+        bwlimit = [
+          {
+            time      = "00:00"
+            bandwidth = 8388608
+          }
+        ]
+      }
+      dataset_three = {
+        description = "Dataset three encrypted Google Drive offsite backup"
+        path        = "/mnt/fixture/csi-dataset-three"
+        folder      = "/backups/truenas/dataset-three"
+        schedule = {
+          minute = "0"
+          hour   = "04"
+          dom    = "*"
+          month  = "*"
+          dow    = "*"
+        }
+        transfers = 4
+        bwlimit = [
+          {
+            time      = "00:00"
+            bandwidth = 8388608
+          }
+        ]
+      }
+      dataset_four = {
+        description = "Dataset four encrypted Google Drive offsite backup"
+        path        = "/mnt/fixture/csi-dataset-four"
+        folder      = "/backups/truenas/dataset-four"
+        schedule = {
+          minute = "30"
+          hour   = "04"
           dom    = "*"
           month  = "*"
           dow    = "*"
@@ -156,20 +207,12 @@ run "phase1_cutover_pauses_webdav_and_enables_google_drive_tasks" {
       length(truenas_cloudsync_task.immich_media_offsite) == 0,
       length(truenas_cloudsync_task.longhorn_backup_offsite) == 0,
 
-      # Google Drive credential uses GOOGLE_DRIVE and write-only secrets.
-      length(truenas_cloudsync_credentials.google_drive_offsite) == 1,
-      truenas_cloudsync_credentials.google_drive_offsite[0].name == "Google Drive Offsite",
-      jsondecode(truenas_cloudsync_credentials.google_drive_offsite[0].provider_config).type == "GOOGLE_DRIVE",
-      !contains(keys(jsondecode(truenas_cloudsync_credentials.google_drive_offsite[0].provider_config)), "team_drive"),
-      !contains(keys(jsondecode(truenas_cloudsync_credentials.google_drive_offsite[0].provider_config)), "client_secret"),
-      !contains(keys(jsondecode(truenas_cloudsync_credentials.google_drive_offsite[0].provider_config)), "token"),
-      truenas_cloudsync_credentials.google_drive_offsite[0].provider_secrets_wo_version == 1,
-
-      # All four per-dataset Google Drive tasks are configured with encryption, snapshots, staggered schedules, and bwlimit.
-      length(truenas_cloudsync_task.google_drive_offsite) == 4,
+      # All seven per-dataset Google Drive tasks reference the UI-managed credential ID directly
+      # (no Google Drive truenas_cloudsync_credentials resource is created by OpenTofu).
+      length(truenas_cloudsync_task.google_drive_offsite) == 7,
       alltrue([
         for key, task in truenas_cloudsync_task.google_drive_offsite : alltrue([
-          task.credentials == truenas_cloudsync_credentials.google_drive_offsite[0].id,
+          task.credentials == 42,
           task.direction == "PUSH",
           task.transfer_mode == "SYNC",
           task.enabled == true,
@@ -183,6 +226,9 @@ run "phase1_cutover_pauses_webdav_and_enables_google_drive_tasks" {
         ])
       ]),
       jsondecode(truenas_cloudsync_task.google_drive_offsite["borgwarehouse"].attributes).folder == "/backups/truenas/borgwarehouse",
+      jsondecode(truenas_cloudsync_task.google_drive_offsite["dataset_two"].attributes).folder == "/backups/truenas/dataset-two",
+      jsondecode(truenas_cloudsync_task.google_drive_offsite["dataset_three"].attributes).folder == "/backups/truenas/dataset-three",
+      jsondecode(truenas_cloudsync_task.google_drive_offsite["dataset_four"].attributes).folder == "/backups/truenas/dataset-four",
       jsondecode(truenas_cloudsync_task.google_drive_offsite["garage"].attributes).folder == "/backups/truenas/garage",
       jsondecode(truenas_cloudsync_task.google_drive_offsite["immich_media"].attributes).folder == "/backups/truenas/immich-media",
       jsondecode(truenas_cloudsync_task.google_drive_offsite["longhorn_backup"].attributes).folder == "/backups/truenas/longhorn",
@@ -193,26 +239,17 @@ run "phase1_cutover_pauses_webdav_and_enables_google_drive_tasks" {
       truenas_cloudsync_task.google_drive_offsite["longhorn_backup"].schedule.hour == "07",
       truenas_cloudsync_task.google_drive_offsite["longhorn_backup"].transfers == 2,
     ])
-    error_message = "Phase 1 cutover must pause legacy Hetzner WebDAV tasks without removing them and configure encrypted, throttled Google Drive tasks."
+    error_message = "Phase 1 hybrid cutover must pause legacy Hetzner WebDAV tasks without removing them and wire all seven encrypted, throttled Google Drive tasks to the UI-managed credential ID."
   }
 }
 
-run "google_drive_supports_optional_team_drive_and_version_rotation" {
+run "google_drive_supports_rotation_version_and_per_task_overrides" {
   command = plan
 
   variables {
-    google_drive_offsite_enabled        = true
-    google_drive_team_drive             = "0AFixtureSharedDriveId"
-    google_drive_credentials_wo_version = 2
-    google_drive_encryption_wo_version  = 3
-    google_drive_client_id              = join(".", ["fixture-client", "apps", "example", "invalid"])
-    google_drive_client_secret          = join("-", ["fixture", "only", "oauth", "secret", "placeholder"])
-    google_drive_token = jsonencode({
-      access_token  = join("-", ["fixture", "access", "placeholder"])
-      token_type    = "Bearer"
-      refresh_token = join("-", ["fixture", "refresh", "placeholder"])
-      expiry        = "2099-01-01T00:00:00Z"
-    })
+    google_drive_offsite_enabled       = true
+    google_drive_credentials_id        = 7
+    google_drive_encryption_wo_version = 3
     google_drive_offsite_tasks = {
       garage = {
         description = "Garage encrypted Google Drive offsite backup"
@@ -232,45 +269,75 @@ run "google_drive_supports_optional_team_drive_and_version_rotation" {
 
   assert {
     condition = alltrue([
-      jsondecode(truenas_cloudsync_credentials.google_drive_offsite[0].provider_config).team_drive == "0AFixtureSharedDriveId",
-      truenas_cloudsync_credentials.google_drive_offsite[0].provider_secrets_wo_version == 2,
+      truenas_cloudsync_task.google_drive_offsite["garage"].credentials == 7,
       truenas_cloudsync_task.google_drive_offsite["garage"].encryption_wo_version == 3,
       truenas_cloudsync_task.google_drive_offsite["garage"].enabled == false,
       truenas_cloudsync_task.google_drive_offsite["garage"].transfers == 4,
       length(truenas_cloudsync_task.google_drive_offsite["garage"].bwlimit) == 0,
     ])
-    error_message = "Optional Shared Drive ID, write-only rotation versions, default transfers, and per-task enabled override must propagate cleanly."
+    error_message = "Credential ID reference, write-only crypt rotation version, default transfers, and per-task enabled override must propagate cleanly."
   }
 }
 
-run "reject_missing_oauth_inputs_when_enabled" {
+run "reject_missing_credentials_id_when_enabled_with_tasks" {
   command = plan
 
   variables {
     google_drive_offsite_enabled = true
+    google_drive_credentials_id  = null
+    google_drive_offsite_tasks = {
+      borgwarehouse = {
+        description = "Fixture BorgWarehouse Google Drive backup"
+        path        = "/mnt/fixture/csi-borg"
+        folder      = "/backups/truenas/borgwarehouse"
+        schedule = {
+          minute = "0"
+          hour   = "02"
+          dom    = "*"
+          month  = "*"
+          dow    = "*"
+        }
+      }
+    }
   }
 
-  expect_failures = [
-    var.google_drive_client_id,
-    var.google_drive_client_secret,
-    var.google_drive_token,
-  ]
+  expect_failures = [var.google_drive_credentials_id]
 }
 
-run "reject_google_drive_token_without_refresh_token" {
+run "reject_non_positive_credentials_id" {
   command = plan
 
   variables {
     google_drive_offsite_enabled = true
-    google_drive_client_id       = join(".", ["fixture-client", "apps", "example", "invalid"])
-    google_drive_client_secret   = join("-", ["fixture", "only", "oauth", "secret", "placeholder"])
-    google_drive_token = jsonencode({
-      access_token = join("-", ["fixture", "access", "placeholder"])
-      token_type   = "Bearer"
-    })
+    google_drive_credentials_id  = 0
+    google_drive_offsite_tasks = {
+      borgwarehouse = {
+        description = "Fixture BorgWarehouse Google Drive backup"
+        path        = "/mnt/fixture/csi-borg"
+        folder      = "/backups/truenas/borgwarehouse"
+        schedule = {
+          minute = "0"
+          hour   = "02"
+          dom    = "*"
+          month  = "*"
+          dow    = "*"
+        }
+      }
+    }
   }
 
-  expect_failures = [var.google_drive_token]
+  expect_failures = [var.google_drive_credentials_id]
+}
+
+run "reject_non_integer_credentials_id" {
+  command = plan
+
+  variables {
+    google_drive_offsite_enabled = false
+    google_drive_credentials_id  = 1.5
+  }
+
+  expect_failures = [var.google_drive_credentials_id]
 }
 
 run "reject_invalid_google_drive_source_path" {
@@ -410,14 +477,4 @@ run "reject_non_positive_bwlimit_bandwidth" {
   }
 
   expect_failures = [var.google_drive_offsite_tasks]
-}
-
-run "reject_invalid_team_drive_identifier" {
-  command = plan
-
-  variables {
-    google_drive_team_drive = "invalid/shared drive"
-  }
-
-  expect_failures = [var.google_drive_team_drive]
 }

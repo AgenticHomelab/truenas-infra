@@ -10,8 +10,8 @@ production-specific endpoint and Cloud Backup values are held in the private
   (`borgwarehouse_webdav_enabled`, `garage_offsite_enabled`,
   `immich_media_offsite_enabled`, `longhorn_backup_offsite_enabled`), and
   declarative Google Drive offsite task definitions
-  (`google_drive_offsite_enabled`, `google_drive_offsite_tasks`, optional
-  `google_drive_team_drive`).
+  (`google_drive_offsite_enabled`, `google_drive_credentials_id`,
+  `google_drive_offsite_tasks`).
 - `config/truenas/identities.tfvars`: `truenas_api_endpoint`.
 
 The new virtualization root's inputs belong in
@@ -45,12 +45,14 @@ and independently held crypt inputs as part of the complete storage inputs.
 Do not log, commit or redistribute credential values. Sensitive provider configuration, including the legacy WebDAV credential, may
 be present in protected state; sensitivity marking alone does not prevent
 persistence. The Garage crypt password and salt (`encryption_password`,
-`encryption_salt`) and the Google Drive OAuth credentials
-(`TF_VAR_google_drive_client_id`, `TF_VAR_google_drive_client_secret`,
-`TF_VAR_google_drive_token` via `provider_secrets_wo`) use ephemeral inputs and
-write-only provider fields instead so they never enter Git or state. See
-[Google Drive backup migration](google-drive-backup.md) for the OAuth bootstrap
-and Phase 2 Hetzner retirement checklist. OCI Vault stays the authority for
+`encryption_salt`) use ephemeral inputs and write-only provider fields so they
+never enter Git or state. The Google Drive OAuth credential uses a hybrid model:
+TrueNAS creates and refreshes it natively via a one-time UI "Log in to Provider"
+login, and OpenTofu references only its non-secret numeric ID
+(`google_drive_credentials_id`) so zero Google OAuth secrets exist in Git, OCI
+Vault, or OpenTofu state. See
+[Google Drive backup migration](google-drive-backup.md) for the one-time UI
+bootstrap and Phase 2 Hetzner retirement checklist. OCI Vault stays the authority for
 stable credentials. The private source does not trigger live reconciliation.
 
 The operator workstation uses the public ACME and identities roots and is the

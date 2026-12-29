@@ -27,7 +27,9 @@ reference and is separate from the BorgWarehouse task in
 `storage/cloud_backup.tf`. During Phase 1 of the Google Drive migration, both
 legacy WebDAV tasks remain preserved in state with `prevent_destroy = true` and
 are paused declaratively (`enabled = false`) while replacement encrypted
-Google Drive tasks run from `storage/google_drive_offsite.tf` (see
+Google Drive tasks run from `storage/google_drive_offsite.tf` against a
+one-time UI-managed TrueNAS Google Drive credential referenced only by its
+non-secret numeric ID (`google_drive_credentials_id`; see
 [Google Drive offsite backup migration](google-drive-backup.md)). The approved
 Garage rclone crypt password and salt are ephemeral, sensitive runtime inputs
 and never enter Git or state. The optional WebDAV user-data tasks and the
