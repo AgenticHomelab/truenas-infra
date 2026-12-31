@@ -58,6 +58,13 @@ See [Garage backup protection](docs/garage-backup.md) for snapshot and
 restoration boundaries. Verify actual task status, encryption recovery and
 backup freshness independently of Git.
 
+TrueNAS native alerting (`mail.config` SMTP/TLS, the `E-Mail` alert service at
+`WARNING`, and default `alertclasses`) is intentionally kept Web UI-owned
+rather than adding a fifth OpenTofu root or mixing alerting into `identities/`
+or `storage/`. If custom alert routing or class overrides are needed later, the
+pinned `truenas/truenas` provider supports `truenas_alert_service` and
+`truenas_alert_policy` natively.
+
 ## Validation and safety
 
 Offline CI checks formatting, backend-free initialization, source validation
