@@ -16,7 +16,7 @@ tar --extract --gzip --file "$gitleaks_archive" --directory "$RUNNER_TEMP/public
 chmod 0755 "$RUNNER_TEMP/public-tools/gitleaks"
 cd "$RUNNER_TEMP/public-security-tree"
 test ! -e .git
-for root in acme identities storage virtualization; do
+for root in acme identities storage; do
   test ! -e "$root/.terraform"
   test ! -e "$root/terraform.tfstate"
 done

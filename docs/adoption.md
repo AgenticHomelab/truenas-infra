@@ -1,11 +1,10 @@
 # TrueNAS adoption and state recovery
 
-Use the four roots in this repository and the protected inputs described in
+Use the three roots in this repository and the protected inputs described in
 [the private input contract](private-publication-inputs.md). The operator runs
-ACME, identities and virtualization. The approved Hermes workspace runs
+ACME and identities. The approved Hermes workspace runs
 storage. Each root has an independent versioned OCI S3 backend key and native
-lock. Existing roots retain their original state; the virtualization root gets
-its own new key. The backend and full variables come from operator or runner
+lock. Existing roots retain their original state. The backend and full variables come from operator or runner
 custody.
 
 ## Recover an existing execution root

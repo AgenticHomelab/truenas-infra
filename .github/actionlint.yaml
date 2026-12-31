@@ -1,9 +1,5 @@
 # actionlint v1.7.12 does not yet recognize GitHub-hosted ubuntu-26.04.
-# Keep runner-label validation enabled, register the custom self-hosted label,
-# and suppress only this known false positive.
-self-hosted-runner:
-  labels:
-    - homelab-ci
+# Keep runner-label validation enabled and suppress only this known false positive.
 paths:
   .github/workflows/**/*.{yml,yaml}:
     ignore:

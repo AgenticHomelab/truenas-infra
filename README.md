@@ -3,15 +3,11 @@
 OpenTofu source for approved, stable infrastructure on a separate physical
 TrueNAS system serving a Kubernetes homelab.
 
-Four independent root modules define their own ownership:
+Three independent root modules define their own ownership:
 - `acme/`: TrueNAS native API certificate and DNS authenticator metadata.
 - `identities/`: selected stable service users, groups and privileges.
 - `storage/`: stable datasets, static NFS exports, selected snapshot policies
   and deliberately adopted Cloud Backup task configuration.
-- `virtualization/`: the disposable GitHub Actions runner VM and its ZVOL.
-
-See [GitHub runner operations](docs/github-runner.md) for provisioning,
-configuration, registration and rebuild procedures.
 
 The TrueNAS CSI driver and native applications retain ownership of mutable
 PVC data and application credentials. Neither this source nor GitHub Actions
@@ -60,7 +56,7 @@ backup freshness independently of Git.
 
 TrueNAS native alerting (`mail.config` SMTP/TLS, the `E-Mail` alert service at
 `WARNING`, and default `alertclasses`) is intentionally kept Web UI-owned
-rather than adding a fifth OpenTofu root or mixing alerting into `identities/`
+rather than adding a fourth OpenTofu root or mixing alerting into `identities/`
 or `storage/`. If custom alert routing or class overrides are needed later, the
 pinned `truenas/truenas` provider supports `truenas_alert_service` and
 `truenas_alert_policy` natively.
